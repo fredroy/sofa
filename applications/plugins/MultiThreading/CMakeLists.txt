@@ -51,7 +51,7 @@ set(DEPRECATED_HEADER_FILES
     ${DEPRECATED_DIR}/TaskSchedulerUser.h
 )
 
-find_package(Sofa.Config REQUIRED)
+sofa_find_package(Sofa.Config REQUIRED)
 sofa_find_package(Sofa.Simulation.Common REQUIRED)
 sofa_find_package(Sofa.Component.Collision.Detection.Algorithm REQUIRED)
 sofa_find_package(Sofa.Component.SolidMechanics.FEM.Elastic REQUIRED)

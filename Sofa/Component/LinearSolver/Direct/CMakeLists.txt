@@ -54,7 +54,9 @@ set(SOURCE_FILES
 )
 
 # make sure you have threads for AsyncSparseLDLSolver
-sofa_find_package(Threads REQUIRED)
+if(NOT EMSCRIPTEN)
+    find_package(Threads REQUIRED)
+endif()
 
 sofa_find_package(Sofa.Simulation.Core REQUIRED)
 sofa_find_package(Sofa.Component.LinearSolver.Iterative REQUIRED) # Only for MatrixLinearSolver which will move to core
@@ -63,7 +65,12 @@ sofa_find_package(Sofa.Component.LinearSolver.Ordering REQUIRED)
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES} ${WRAPPER_FILES})
 
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Core Sofa.Component.LinearSolver.Iterative Sofa.Component.LinearSolver.Ordering)
-target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
+
+if(NOT EMSCRIPTEN)
+    target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
+else()
+    target_compile_options(${PROJECT_NAME} PUBLIC "-pthread")
+endif()
 
 sofa_create_package_with_targets(
     PACKAGE_NAME ${PROJECT_NAME}

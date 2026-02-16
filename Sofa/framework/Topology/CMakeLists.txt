@@ -34,7 +34,7 @@ set(SOURCE_FILES
     ${SOFATOPOLOGYSRC_ROOT}/Hexahedron.cpp
 )
 
-find_package(Sofa.Config REQUIRED)
+sofa_find_package(Sofa.Config REQUIRED)
 sofa_find_package(Sofa.Type REQUIRED)
 sofa_find_package(Sofa.Geometry REQUIRED)
 

@@ -29,7 +29,7 @@ set(SOURCE_FILES
     ${SOFAGEOMETRYSRC_ROOT}/ElementInfo.cpp
 )
 
-find_package(Sofa.Config REQUIRED)
+sofa_find_package(Sofa.Config REQUIRED)
 sofa_find_package(Sofa.Type REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})

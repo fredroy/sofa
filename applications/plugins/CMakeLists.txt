@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-find_package(Sofa.Config REQUIRED)
+sofa_find_package(Sofa.Config REQUIRED)
 
 if(SOFA_BUILD_TESTS OR SOFA_BUILD_RELEASE_PACKAGE)
     # (Deprecated) Library used to write high level tests involving many components.
