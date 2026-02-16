@@ -5,20 +5,7 @@ project(Sofa.Helper LANGUAGES CXX)
 sofa_find_package(Eigen3 REQUIRED)
 
 # Json (header only) needed by AdvancedTimer
-find_package(nlohmann_json QUIET)
-
-if(NOT TARGET nlohmann_json AND SOFA_ALLOW_FETCH_DEPENDENCIES)
-    message("Sofa.GUI.Common: DEPENDENCY nlohmann_json NOT FOUND. SOFA_ALLOW_FETCH_DEPENDENCIES is ON, fetching nlohmann_json...")
-
-    set(JSON_BuildTests OFF CACHE INTERNAL "")
-
-    sofa_fetch_dependency(nlohmann_json
-            GIT_REPOSITORY https://github.com/nlohmann/json.git
-            GIT_TAG        v3.12.0
-    )
-elseif(NOT TARGET nlohmann_json)
-    message(FATAL_ERROR "Sofa.GUI.Common: DEPENDENCY nlohmann_json NOT FOUND. SOFA_ALLOW_FETCH_DEPENDENCIES is OFF and thus cannot be fetched. Install nlohmann_json (version>=3.9.1), or enable SOFA_ALLOW_FETCH_DEPENDENCIES to fix this issue.")
-endif()
+sofa_find_package(nlohmann_json REQUIRED)
 
 # STB (header only)
 sofa_find_package(STB REQUIRED)
