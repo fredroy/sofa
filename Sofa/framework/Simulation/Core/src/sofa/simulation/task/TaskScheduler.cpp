@@ -24,13 +24,13 @@
 #include <sofa/simulation/task/MainTaskSchedulerFactory.h>
 #include <sofa/simulation/task/MainTaskSchedulerRegistry.h>
 
-#include <thread>
+#include <sofa/helper/system/CPUInfo.h>
 
 namespace sofa::simulation
 {
 unsigned TaskScheduler::GetHardwareThreadsCount()
 {
-    return std::thread::hardware_concurrency() / 2;
+    return sofa::helper::system::getPerformanceCoreCount();
 }
 
 bool TaskScheduler::addTask(Task::Status& status, const std::function<void()>& task)

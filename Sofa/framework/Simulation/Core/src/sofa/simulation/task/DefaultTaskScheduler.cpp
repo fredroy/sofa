@@ -112,7 +112,7 @@ void DefaultTaskScheduler::start(const unsigned int NbThread )
     m_workerThreadsIdle = true;
     m_mainTaskStatus	= nullptr;
 
-    // default number of thread: only physical cores. no advantage from hyperthreading.
+    // default number of thread: only physical performance cores. no advantage from hyperthreading or efficiency cores.
     m_threadCount = GetHardwareThreadsCount();
 
     if ( NbThread > 0 )//&& NbThread <= MAX_THREADS  )

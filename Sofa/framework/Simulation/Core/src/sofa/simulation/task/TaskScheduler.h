@@ -45,7 +45,9 @@ public:
     virtual ~TaskScheduler() = default;
 
     /**
-    * Assuming 2 concurrent threads by CPU core, return the number of CPU core on the system
+    * Return the number of physical performance cores on the system: efficiency cores
+    * of hybrid processors and SMT (Hyper-Threading) siblings are not counted.
+    * See sofa::helper::system::getPerformanceCoreCount()
     */
     static unsigned GetHardwareThreadsCount();
 
