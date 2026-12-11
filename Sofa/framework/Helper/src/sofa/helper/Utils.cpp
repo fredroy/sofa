@@ -43,8 +43,9 @@
 # include <linux/limits.h>      // for PATH_MAX
 # include <cstdlib>
 # include <sys/types.h>
-# include <pwd.h>
 #endif
+
+# include <pwd.h>
 
 #endif
 

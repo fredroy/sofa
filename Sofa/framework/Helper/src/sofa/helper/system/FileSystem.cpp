@@ -476,8 +476,8 @@ bool FileSystem::openFileWithDefaultApplication(const std::string& filename)
             if (waitpid(pid, &status, 0) != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 0)
                 success = true;
         }
-#else
-        pid_t pid;
+#elif (not EMSCRIPTEN)
+        pid_t pid; // points to a buffer that is used to return the process ID of the new child process.
         const char* argv[] = {"xdg-open", filename.c_str(), nullptr};
         if (posix_spawn(&pid, "/usr/bin/xdg-open", nullptr, nullptr, const_cast<char* const*>(argv), environ) == 0)
         {
