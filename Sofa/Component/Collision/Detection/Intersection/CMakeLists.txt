@@ -7,7 +7,6 @@ set(HEADER_FILES
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/config.h.in
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/init.h
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/BaseProximityIntersection.h
-    ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/CCDTightInclusionIntersection.h
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/DiscreteIntersection.h
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/LocalMinDistance.h
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/MeshDiscreteIntersection.h
@@ -27,7 +26,6 @@ set(HEADER_FILES
 set(SOURCE_FILES
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/init.cpp
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/BaseProximityIntersection.cpp
-    ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/CCDTightInclusionIntersection.cpp
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/DiscreteIntersection.cpp
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/LocalMinDistance.cpp
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/MeshDiscreteIntersection.cpp
@@ -40,6 +38,14 @@ set(SOURCE_FILES
     ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/TetrahedronDiscreteIntersection.cpp
 )
 
+if(NOT EMSCRIPTEN)
+    list (APPEND HEADER_FILES 
+        ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/CCDTightInclusionIntersection.h
+    )
+    list (APPEND SOURCES_FILES
+        ${SOFACOMPONENTCOLLISIONDETECTIONINTERSECTION_SOURCE_DIR}/CCDTightInclusionIntersection.coo
+    )
+endif()
 sofa_find_package(Sofa.Simulation.Core REQUIRED)
 sofa_find_package(Sofa.Component.Collision.Geometry REQUIRED)
 
@@ -51,23 +57,28 @@ if(BUILD_CONDA_PACKAGE OR NOT SOFA_BUILD_RELEASE_PACKAGE)
   sofa_find_package(tight_inclusion QUIET)
 endif()
 
-if(NOT tight_inclusion_FOUND AND SOFA_ALLOW_FETCH_DEPENDENCIES)
+if(NOT EMSCRIPTEN)
+    if(NOT tight_inclusion_FOUND AND SOFA_ALLOW_FETCH_DEPENDENCIES)
 
-    if(${SOFA_FLOATING_POINT_TYPE} STREQUAL float)
-        set(TIGHT_INCLUSION_WITH_DOUBLE_PRECISION OFF)
-    endif ()
-    sofa_fetch_dependency(tight_inclusion
-            GIT_REPOSITORY https://github.com/sofa-framework/Tight-Inclusion
-            GIT_TAG        v1.0.6-export-target
-    )
-
-elseif(NOT tight_inclusion_FOUND )
-    message(FATAL_ERROR "Sofa.Component.Collision.Detection.Intersection: tight_inclusion is not found. SOFA_ALLOW_FETCH_DEPENDENCIES is OFF and thus cannot be fetched. Provide a tight_inclusion library installation, or enable SOFA_ALLOW_FETCH_DEPENDENCIES to fix this issue.")
-endif ()
+        if(${SOFA_FLOATING_POINT_TYPE} STREQUAL float)
+            set(TIGHT_INCLUSION_WITH_DOUBLE_PRECISION OFF)
+        endif ()
+        sofa_fetch_dependency(tight_inclusion
+                GIT_REPOSITORY https://github.com/sofa-framework/Tight-Inclusion
+                GIT_TAG        v1.0.6-export-target
+        )
+        elseif(NOT tight_inclusion_FOUND )
+            message(FATAL_ERROR "Sofa.Component.Collision.Detection.Intersection: tight_inclusion is not found. SOFA_ALLOW_FETCH_DEPENDENCIES is OFF and thus cannot be fetched. Provide a tight_inclusion library installation, or enable SOFA_ALLOW_FETCH_DEPENDENCIES to fix this issue.")
+        endif ()
+    endif()
+endif()
 
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Core)
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Component.Collision.Geometry)
+
+if(NOT EMSCRIPTEN)
 target_link_libraries(${PROJECT_NAME} PRIVATE tight_inclusion)
+endif()
 
 sofa_create_package_with_targets(
     PACKAGE_NAME ${PROJECT_NAME}
