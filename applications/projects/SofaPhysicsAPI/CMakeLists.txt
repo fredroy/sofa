@@ -18,7 +18,8 @@ set(SOURCE_FILES
     ${SOFAPHYSICSAPI_SRC_DIR}/fakegui.cpp
 )
 
-find_package(Sofa.Simulation.Common REQUIRED)
+
+sofa_find_package(Sofa.Simulation.Common REQUIRED)
 sofa_find_package(Sofa.SimpleApi REQUIRED)
 sofa_find_package(Sofa.Component REQUIRED)
 sofa_find_package(Sofa.GUI.Common REQUIRED)
