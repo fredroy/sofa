@@ -426,4 +426,3 @@ int sofaVisualModel_getQuads(void* api_ptr, const char* name, int* buffer)
 
     return API_NULL;
 }
-

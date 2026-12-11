@@ -21,6 +21,8 @@
 ******************************************************************************/
 #include <sofa/helper/BackTrace.h>
 
+#if not defined(__EMSCRIPTEN__)
+
 #include <csignal>
 #if !defined(WIN32) && !defined(__APPLE__)
 #include <execinfo.h>
@@ -204,3 +206,21 @@ void BackTrace::sig(int sig)
 
 
 
+#else // EMSCRIPTEN_BUILD
+
+namespace sofa::helper
+{
+
+BackTrace::StackTrace BackTrace::getTrace(size_t maxEntries) 
+{
+    BackTrace::StackTrace result;
+    return result;
+}
+void BackTrace::dump() {}
+void BackTrace::autodump() {}
+static std::string SigDescription(int sig) { return "";}
+void BackTrace::sig(int sig){}
+
+}
+
+#endif

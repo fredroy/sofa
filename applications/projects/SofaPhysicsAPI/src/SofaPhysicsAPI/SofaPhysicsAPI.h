@@ -71,8 +71,10 @@ public:
 
     /// Load an XML file containing the main scene description. Will return API_SUCCESS or API_SCENE_FAILED if loading failed
     int load(const char* filename);
+
     /// Call unload of the current scene graph. Will return API_SUCCESS or API_SCENE_NULL if scene is null
     int unload();
+    void addDataRepository(const char* path);
     /// Method to load a SOFA .ini config file at given path @param pathIniFile to define resource/example paths. Return share path.
     const char* loadSofaIni(const char* pathIniFile);
     /// Method to load a specific SOFA plugin using it's full path @param pluginPath. Return error code.

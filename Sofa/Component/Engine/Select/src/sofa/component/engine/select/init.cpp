@@ -25,7 +25,7 @@
 
 namespace sofa::component::engine::select
 {
- 
+
 extern void registerBoxROI(sofa::core::ObjectFactory* factory);
 extern void registerComplementaryROI(sofa::core::ObjectFactory* factory);
 extern void registerIndicesFromValues(sofa::core::ObjectFactory* factory);
@@ -47,7 +47,7 @@ extern void registerSubsetTopology(sofa::core::ObjectFactory* factory);
 extern void registerValuesFromIndices(sofa::core::ObjectFactory* factory);
 extern void registerValuesFromPositions(sofa::core::ObjectFactory* factory);
 
-extern "C" {
+extern "C++" {
     SOFA_EXPORT_DYNAMIC_LIBRARY void initExternalModule();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleName();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleVersion();
@@ -93,6 +93,11 @@ void registerObjects(sofa::core::ObjectFactory* factory)
     registerValuesFromPositions(factory);
 }
 
+namespace boxroi
+{
+    extern int BoxROIClass;
+}
+
 void init()
 {
     static bool first = true;
@@ -100,6 +105,8 @@ void init()
     {
         // make sure that this plugin is registered into the PluginManager
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
+
+        boxroi::BoxROIClass++;
 
         first = false;
     }

@@ -25,7 +25,7 @@
 
 namespace sofa::component::engine::transform
 {
-    
+
 extern void registerDifferenceEngine(sofa::core::ObjectFactory* factory);
 extern void registerDilateEngine(sofa::core::ObjectFactory* factory);
 extern void registerDisplacementMatrixEngine(sofa::core::ObjectFactory* factory);
@@ -48,7 +48,7 @@ extern void registerTransformPosition(sofa::core::ObjectFactory* factory);
 extern void registerVertex2Frame(sofa::core::ObjectFactory* factory);
 
 
-extern "C" {
+extern "C++" {
     SOFA_EXPORT_DYNAMIC_LIBRARY void initExternalModule();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleName();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleVersion();

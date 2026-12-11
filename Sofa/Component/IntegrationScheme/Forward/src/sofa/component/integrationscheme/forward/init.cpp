@@ -32,7 +32,7 @@ extern void registerEulerExplicitIntegrationScheme(sofa::core::ObjectFactory* fa
 extern void registerRungeKutta2IntegrationScheme(sofa::core::ObjectFactory* factory);
 extern void registerRungeKutta4IntegrationScheme(sofa::core::ObjectFactory* factory);
 
-extern "C" {
+extern "C++" {
     SOFA_EXPORT_DYNAMIC_LIBRARY void initExternalModule();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleName();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleVersion();
@@ -73,6 +73,8 @@ void init()
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
 
         first = false;
+        extern int EulerImplicitSolverClass;
+        EulerImplicitSolverClass++;
     }
 }
 

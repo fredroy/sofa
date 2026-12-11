@@ -32,7 +32,7 @@ namespace sofa::component::linearsystem
 
 namespace sofa::component::linearsolver::direct
 {
-   
+
 extern void registerAsyncSparseLDLSolver(sofa::core::ObjectFactory* factory);
 extern void registerBTDLinearSolver(sofa::core::ObjectFactory* factory);
 extern void registerCholeskySolver(sofa::core::ObjectFactory* factory);
@@ -44,7 +44,7 @@ extern void registerPrecomputedLinearSolver(sofa::core::ObjectFactory* factory);
 extern void registerSparseLDLSolver(sofa::core::ObjectFactory* factory);
 extern void registerSVDLinearSolver(sofa::core::ObjectFactory* factory);
 
-extern "C" {
+extern "C++" {
     SOFA_EXPORT_DYNAMIC_LIBRARY void initExternalModule();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleName();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleVersion();
@@ -111,6 +111,8 @@ void init()
         registerOrderingMethods<double>();
 
         first = false;
+        extern int SparseLDLSolverClass;
+        SparseLDLSolverClass++;
     }
 }
 

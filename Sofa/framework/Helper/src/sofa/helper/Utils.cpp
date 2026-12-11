@@ -38,10 +38,14 @@
 # include <string.h>            // for strerror()
 # include <unistd.h>            // for readlink()
 # include <errno.h>
+
+#if not (EMSCRIPTEN)
 # include <linux/limits.h>      // for PATH_MAX
 # include <cstdlib>
 # include <sys/types.h>
 # include <pwd.h>
+#endif
+
 #endif
 
 #include <cstdlib>

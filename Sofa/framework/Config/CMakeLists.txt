@@ -326,6 +326,13 @@ target_link_options(${PROJECT_NAME} PUBLIC "$<${is_c_cxx}:${SOFACONFIG_LINK_OPTI
 
 sofa_treat_warnings_as_errors(${PROJECT_NAME})
 
+if(DEFINED EMSCRIPTEN)
+    target_compile_options(${PROJECT_NAME} PUBLIC "-flto") # useless ?
+    target_link_options(${PROJECT_NAME} PUBLIC "-flto")
+
+    set_target_properties(${PROJECT_NAME}  PROPERTIES COMPILE_FLAGS "-sMALLOC=mimalloc" LINK_FLAGS "-sMALLOC=mimalloc")
+endif()
+
 set_target_properties(${PROJECT_NAME} PROPERTIES FOLDER Sofa.Framework) # IDE folder
 
 # Attach Sofa Version into properties

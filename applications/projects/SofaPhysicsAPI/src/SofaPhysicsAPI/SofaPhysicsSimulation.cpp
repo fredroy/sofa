@@ -22,10 +22,7 @@
 #include "SofaPhysicsAPI.h"
 #include "SofaPhysicsSimulation.h"
 
-#include <sofa/gl/gl.h>
-#include <sofa/gl/glu.h>
 #include <sofa/helper/io/Image.h>
-#include <sofa/gl/RAII.h>
 
 #include <sofa/helper/system/FileSystem.h>
 #include <sofa/helper/Utils.h>
@@ -40,23 +37,28 @@
 
 #include <sofa/gui/common/GUIManager.h>
 #include <sofa/gui/common/init.h>
-#include <sofa/helper/init.h>
 
-#include <sofa/gui/common/BaseGUI.h>
-#include "fakegui.h"
+#include <sofa/helper/init.h>
 
 #include <sofa/type/Vec.h>
 
 #include <cmath>
 #include <iostream>
 
+#include <sofa/simulation/graph/init.h>
 #include <sofa/simpleapi/SimpleApi.h>
 
-#include <sofa/component/init.h>
+#include <sofa/simulation/common/xml/BaseElement.h>
+#include <sofa/simulation/common/xml/ObjectElement.h>
+#include <sofa/simulation/DefaultTaskScheduler.h>
+#include <sofa/simulation/MainTaskSchedulerFactory.h>
+
+#include <sofa/helper/logging/ConsoleMessageHandler.h>
 
 SofaPhysicsAPI::SofaPhysicsAPI(bool useGUI, int GUIFramerate)
     : impl(new SofaPhysicsSimulation(useGUI, GUIFramerate))
 {
+    sofa::simulation::graph::init();
 }
 
 SofaPhysicsAPI::~SofaPhysicsAPI()
@@ -81,6 +83,11 @@ int SofaPhysicsAPI::load(const char* filename)
 int SofaPhysicsAPI::unload()
 {
     return impl->unload();
+}
+
+void SofaPhysicsAPI::addDataRepository(const char* path)
+{
+    sofa::helper::system::DataRepository.addFirstPath(path);
 }
 
 const char* SofaPhysicsAPI::loadSofaIni(const char* pathIniFile)
@@ -158,11 +165,6 @@ void SofaPhysicsAPI::resetView()
 void SofaPhysicsAPI::sendValue(const char* name, double value)
 {
     impl->sendValue(name, value);
-}
-
-void SofaPhysicsAPI::drawGL()
-{
-    impl->drawGL();
 }
 
 unsigned int SofaPhysicsAPI::getNbOutputMeshes() const
@@ -292,60 +294,41 @@ SofaPhysicsDataController** SofaPhysicsAPI::getDataControllers()
 ////////////////////////////////////////
 
 using namespace sofa::defaulttype;
-using namespace sofa::gl;
 using namespace sofa::core::objectmodel;
 
 static sofa::core::ObjectFactory::ClassEntry::SPtr classVisualModel;
 using sofa::helper::logging::MessageDispatcher;
 using sofa::helper::logging::LoggingMessageHandler;
+using sofa::helper::logging::ConsoleMessageHandler;
 
 SofaPhysicsSimulation::SofaPhysicsSimulation(bool useGUI_, int GUIFramerate_)
     : m_msgIsActivated(false)
-    , useGUI(useGUI_)
-    , GUIFramerate(GUIFramerate_)
 {
     sofa::helper::init();
     static bool first = true;
     if (first)
     {
-        if ( !useGUI )
-        {
-          // FakeGUI to be able to receive messages
-          FakeGUI::Create();
-        }
-        else
-        {
-          sofa::gui::common::init();
+#if (EMSCRIPTEN)
 
-          char* argv[]= { const_cast<char*>("a") };
-
-          if (sofa::gui::common::GUIManager::Init(argv[0],"qt"))
-              std::cerr << "ERROR in sofa::gui::common::GUIManager::Init()" << std::endl;
-
-          if (sofa::gui::common::GUIManager::createGUI(NULL))
-              std::cerr << "ERROR in sofa::gui::common::GUIManager::CreateGUI()" << std::endl;
-
-          sofa::gui::common::GUIManager::SetDimension(600,600);
-        }
+        // global variables which are not init if used with static libraries
+        sofa::helper::Creator<sofa::simulation::xml::BaseElement::NodeFactory, sofa::simulation::xml::ObjectElement> ObjectNodeClass("Object");
+        [[maybe_unused]] const bool DefaultTaskSchedulerRegistered = sofa::simulation::MainTaskSchedulerFactory::registerScheduler(
+            sofa::simulation::DefaultTaskScheduler::name(),
+            &sofa::simulation::DefaultTaskScheduler::create);
+#endif
         first = false;
     }    
 
+
     // create message handler
-    m_msgHandler = new LoggingMessageHandler();
+    m_loggingMsgHandler = new LoggingMessageHandler(); // useful for unity
     MessageDispatcher::clearHandlers();
-    MessageDispatcher::addHandler(m_msgHandler);
+    MessageDispatcher::addHandler(m_loggingMsgHandler);
+    MessageDispatcher::addHandler(new ConsoleMessageHandler()); // useful for JS
 
     m_RootNode = NULL;
-    initGLDone = false;
-    initTexturesDone = false;
-    texLogo = nullptr;
-    lastW = 0;
-    lastH = 0;
-    vparams = sofa::core::visual::VisualParams::defaultInstance();
 
     assert(sofa::simulation::MainSimulation::getSimulation());
-
-    sofa::component::init(); // force dependency on Sofa.Component
 
     sofa::core::ObjectFactory::AddAlias("VisualModel", "OglModel", true,
             &classVisualModel);
@@ -378,14 +361,21 @@ SofaPhysicsSimulation::~SofaPhysicsSimulation()
     }
 
     MessageDispatcher::rmHandler(m_msgHandler);
-    if (m_msgIsActivated)
-        m_msgHandler->deactivate();
 
-    if (m_msgHandler != nullptr)
+    if (m_msgIsActivated)
+        m_loggingMsgHandler->deactivate();
+
+    const auto& msgHandlers = MessageDispatcher::getHandlers();
+    for(auto* msgHandler : msgHandlers)
     {
-        delete m_msgHandler;
-        m_msgHandler = nullptr;
+        if (msgHandler != nullptr)
+        {
+            MessageDispatcher::rmHandler(msgHandler);
+            delete msgHandler;
+        }
     }
+
+    m_loggingMsgHandler = nullptr;
 }
 
 const char *SofaPhysicsSimulation::APIName()
@@ -400,25 +390,20 @@ int SofaPhysicsSimulation::load(const char* cfilename)
 
     sofa::helper::system::DataRepository.findFile(filename);
     m_RootNode = sofa::simulation::node::load(filename.c_str());
+
     int result = API_SUCCESS;
     if (m_RootNode.get())
     {
         sceneFileName = filename;
         sofa::simulation::node::initRoot(m_RootNode.get());
         result = updateOutputMeshes();
-
-        if ( useGUI ) {
-          sofa::gui::common::GUIManager::SetScene(m_RootNode.get(),cfilename);
-        }
     }
     else
     {
         m_RootNode = sofa::simulation::MainSimulation::getSimulation()->createNewGraph("");
         return API_SCENE_FAILED;
     }
-    initTexturesDone = false;
-    lastW = 0;
-    lastH = 0;
+
     lastRedrawTime = sofa::helper::system::thread::CTime::getRefTime();
 
     return result;
@@ -637,19 +622,6 @@ void SofaPhysicsSimulation::step()
     beginStep();
     sofa::simulation::node::animate(groot);
     sofa::simulation::node::updateVisual(groot);
-    if ( useGUI ) {
-      sofa::gui::common::BaseGUI* gui = sofa::gui::common::GUIManager::getGUI();
-      gui->stepMainLoop();
-      if (GUIFramerate)
-      {
-          sofa::helper::system::thread::ctime_t curtime = sofa::helper::system::thread::CTime::getRefTime();
-          if ((curtime-lastRedrawTime) > (double)timeTicks/GUIFramerate)
-          {
-              lastRedrawTime = curtime;
-              gui->redraw();
-          }
-      }
-    }
     endStep();
 }
 
@@ -680,10 +652,6 @@ void SofaPhysicsSimulation::updateCurrentFPS()
             int i = ((frameCounter/10)%10);
             currentFPS = ((double)timeTicks / (curtime - stepTime[i]))*(frameCounter<100?frameCounter:100);
             stepTime[i] = curtime;
-            if ( useGUI ) {
-                sofa::gui::common::BaseGUI* gui = sofa::gui::common::GUIManager::getGUI();
-                gui->showFPS(currentFPS);
-            }
         }
     }
     ++frameCounter;
@@ -764,9 +732,9 @@ SofaPhysicsOutputMesh** SofaPhysicsSimulation::getOutputMeshes()
 int SofaPhysicsSimulation::activateMessageHandler(bool value)
 {
     if (value)
-        m_msgHandler->activate();
+        m_loggingMsgHandler->activate();
     else
-        m_msgHandler->deactivate();
+        m_loggingMsgHandler->deactivate();
 
     m_msgIsActivated = value;
 
@@ -775,12 +743,12 @@ int SofaPhysicsSimulation::activateMessageHandler(bool value)
 
 int SofaPhysicsSimulation::getNbMessages()
 {
-    return static_cast<int>(m_msgHandler->getMessages().size());
+    return static_cast<int>(m_loggingMsgHandler->getMessages().size());
 }
 
 std::string SofaPhysicsSimulation::getMessage(int messageId, int& msgType)
 {
-    const std::vector<sofa::helper::logging::Message>& msgs = m_msgHandler->getMessages();
+    const std::vector<sofa::helper::logging::Message>& msgs = m_loggingMsgHandler->getMessages();
 
     if (messageId >= (int)msgs.size()) {
         msgType = -1;
@@ -793,7 +761,7 @@ std::string SofaPhysicsSimulation::getMessage(int messageId, int& msgType)
 
 int SofaPhysicsSimulation::clearMessages()
 {
-    m_msgHandler->reset();
+    m_loggingMsgHandler->reset();
 
     return API_SUCCESS;
 }
@@ -872,281 +840,4 @@ SofaPhysicsDataController** SofaPhysicsSimulation::getDataControllers()
     msg_error("SofaPhysicsSimulation") << "did not implement getDataControllers()";
     return nullptr;
 #endif
-}
-
-void SofaPhysicsSimulation::drawGL()
-{
-    GLint viewport[4];
-    glGetIntegerv(GL_VIEWPORT,viewport);
-
-    glMatrixMode(GL_PROJECTION);
-    glPushMatrix();
-    glLoadIdentity();
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
-    glLoadIdentity();
-
-    if (!initGLDone)
-    {
-        glewInit();
-        //Load texture for logo
-        std::string imageFileName = "textures/SOFA_logo.bmp";
-        if (sofa::helper::system::DataRepository.findFile(imageFileName))
-        {            
-            if (texLogo)
-            {
-                delete texLogo;
-                texLogo = nullptr;
-            }
-
-            sofa::helper::io::Image* image = sofa::helper::io::Image::FactoryImage::getInstance()->createObject("bmp", sofa::helper::system::DataRepository.getFile(imageFileName));
-            texLogo = new sofa::gl::Texture(image);
-            texLogo->init();
-        }
-        
-        initGLDone = true;
-    }
-
-    const int vWidth = viewport[2];
-    const int vHeight = viewport[3];
-
-    if (texLogo && texLogo->getImage())
-    {
-        int w = 0;
-        int h = 0;
-        h = texLogo->getImage()->getHeight();
-        w = texLogo->getImage()->getWidth();
-
-        Enable <GL_TEXTURE_2D> tex;
-        glDisable(GL_DEPTH_TEST);
-        glMatrixMode(GL_PROJECTION);
-        glPushMatrix();
-        glLoadIdentity();
-        glOrtho(-0.5, vWidth, -0.5, vHeight, -1.0, 1.0);
-        glMatrixMode(GL_MODELVIEW);
-        glLoadIdentity();
-
-        if (texLogo)
-            texLogo->bind();
-
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-
-        glColor3f(1.0f, 1.0f, 1.0f);
-        glBegin(GL_QUADS);
-        glTexCoord2d(0.0, 0.0);
-        glVertex3d((vWidth-w)/2, (vHeight-h)/2, 0.0);
-
-        glTexCoord2d(1.0, 0.0);
-        glVertex3d( vWidth-(vWidth-w)/2, (vHeight-h)/2, 0.0);
-
-        glTexCoord2d(1.0, 1.0);
-        glVertex3d( vWidth-(vWidth-w)/2, vHeight-(vHeight-h)/2, 0.0);
-
-        glTexCoord2d(0.0, 1.0);
-        glVertex3d((vWidth-w)/2, vHeight-(vHeight-h)/2, 0.0);
-        glEnd();
-
-        glBindTexture(GL_TEXTURE_2D, 0);
-
-        glMatrixMode(GL_PROJECTION);
-        glPopMatrix();
-        glMatrixMode(GL_MODELVIEW);
-        glDisable(GL_BLEND);
-    }
-
-    if (m_RootNode.get())
-    {
-        sofa::simulation::Node* groot = m_RootNode.get();
-        if (!initTexturesDone)
-        {
-            std::cout << "INIT VISUAL" << std::endl;
-            sofa::simulation::node::initTextures(groot);
-            bool setView = false;
-            groot->get(currentCamera);
-            if (!currentCamera)
-            {
-                currentCamera = sofa::core::objectmodel::New<sofa::component::visual::InteractiveCamera>();
-                currentCamera->setName(sofa::core::objectmodel::Base::shortName(currentCamera.get()));
-                groot->addObject(currentCamera);
-                currentCamera->d_position.forceSet();
-                currentCamera->d_orientation.forceSet();
-                currentCamera->bwdInit();
-            }
-            setView = true;
-            //}
-
-            vparams->sceneBBox() = groot->f_bbox.getValue();
-            currentCamera->setBoundingBox(vparams->sceneBBox().minBBox(), vparams->sceneBBox().maxBBox());
-            currentCamera->setViewport(vWidth, vHeight);
-            if (setView)
-                resetView();
-            std::cout << "initTexturesDone" << std::endl;
-            initTexturesDone = true;
-        }
-
-        glDepthFunc(GL_LEQUAL);
-        glClearDepth(1.0);
-        glClear(GL_DEPTH_BUFFER_BIT);
-        glEnable(GL_NORMALIZE);
-        glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
-        static GLfloat    lightPosition[4] = { -0.7f, 0.3f, 0.0f, 1.0f};
-        static GLfloat    lmodel_ambient[]    = {0.0f, 0.0f, 0.0f, 0.0f};
-        static GLfloat    ambientLight[4] = { 0.5f, 0.5f, 0.5f, 1.0f};
-        static GLfloat    diffuseLight[4] = { 0.9f, 0.9f, 0.9f, 1.0f};
-        static GLfloat    specularLight[4] = { 1.0f, 1.0f, 1.0f, 1.0f};
-        static GLfloat    specularMat[4] = { 1.0f, 1.0f, 1.0f, 1.0f};
-        glLightModeli(GL_LIGHT_MODEL_LOCAL_VIEWER, GL_FALSE);
-        glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);
-        glLightModelfv(GL_LIGHT_MODEL_AMBIENT, lmodel_ambient);
-
-        // Setup 'light 0'
-        glLightfv(GL_LIGHT0, GL_AMBIENT, ambientLight);
-        glLightfv(GL_LIGHT0, GL_DIFFUSE, diffuseLight);
-        glLightfv(GL_LIGHT0, GL_SPECULAR, specularLight);
-        glLightfv(GL_LIGHT0, GL_POSITION, lightPosition);
-
-        // Enable color tracking
-        glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
-
-        // All materials hereafter have full specular reflectivity with a high shine
-        glMaterialfv(GL_FRONT, GL_SPECULAR, specularMat);
-        glMateriali(GL_FRONT, GL_SHININESS, 128);
-
-        glShadeModel(GL_SMOOTH);
-
-        // Define background color
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-        glEnableClientState(GL_VERTEX_ARRAY);
-        glEnableClientState(GL_NORMAL_ARRAY);
-
-        // Turn on our light and enable color along with the light
-        //glEnable(GL_LIGHTING);
-        glEnable(GL_LIGHT0);
-        glColor4f(1,1,1,1);
-        glDisable(GL_COLOR_MATERIAL);
-        glEnable(GL_LIGHTING);
-        glEnable(GL_DEPTH_TEST);
-
-        vparams->sceneBBox() = groot->f_bbox.getValue();
-
-        vparams->viewport() = sofa::type::make_array(viewport[0], viewport[1], viewport[2], viewport[3]);
-
-        if (vWidth != lastW || vHeight != lastH)
-        {
-            lastW = vWidth;
-            lastH = vHeight;
-            if (currentCamera)
-                currentCamera->setViewport(vWidth, vHeight);
-            calcProjection();
-        }
-
-        // \todo {epernod this is not possible anymore}
-//        currentCamera->getOpenGLMatrix(lastModelviewMatrix);
-
-        glMatrixMode(GL_PROJECTION);
-        glLoadMatrixd(lastProjectionMatrix);
-        glMatrixMode(GL_MODELVIEW);
-        glLoadMatrixd(lastModelviewMatrix);
-
-        sofa::simulation::node::draw(vparams,groot);
-
-        glDisable(GL_LIGHTING);
-        glDisable(GL_DEPTH_TEST);
-        glDisableClientState(GL_NORMAL_ARRAY);
-
-    }
-
-
-
-    glMatrixMode(GL_PROJECTION);
-    glPopMatrix();
-    glMatrixMode(GL_MODELVIEW);
-    glPopMatrix();
-
-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-}
-
-
-// ---------------------------------------------------------
-// --- Reshape of the window, reset the projection
-// ---------------------------------------------------------
-void SofaPhysicsSimulation::calcProjection()
-{
-    int width = lastW;
-    int height = lastH;
-    double xNear, yNear/*, xOrtho, yOrtho*/;
-    double xFactor = 1.0, yFactor = 1.0;
-    double offset;
-    sofa::type::Vec3 center;
-
-    /// Camera part
-    if (!currentCamera)
-        return;
-    sofa::simulation::Node* groot = getScene();
-    if (groot && (!groot->f_bbox.getValue().isValid()))
-    {
-        vparams->sceneBBox() = groot->f_bbox.getValue();
-        currentCamera->setBoundingBox(vparams->sceneBBox().minBBox(), vparams->sceneBBox().maxBBox());
-    }
-    currentCamera->computeZ();
-
-    vparams->zNear() = currentCamera->getZNear();
-    vparams->zFar() = currentCamera->getZFar();
-
-    xNear = 0.35 * vparams->zNear();
-    yNear = 0.35 * vparams->zNear();
-    offset = 0.001 * vparams->zNear(); // for foreground and background planes
-
-    /*xOrtho = fabs(vparams->sceneTransform().translation[2]) * xNear
-            / vparams->zNear();
-    yOrtho = fabs(vparams->sceneTransform().translation[2]) * yNear
-            / vparams->zNear();*/
-
-    if ((height != 0) && (width != 0))
-    {
-        if (height > width)
-        {
-            xFactor = 1.0;
-            yFactor = (double) height / (double) width;
-        }
-        else
-        {
-            xFactor = (double) width / (double) height;
-            yFactor = 1.0;
-        }
-    }
-    vparams->viewport() = sofa::type::make_array(0,0,width,height);
-
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-
-    xFactor *= 0.01;
-    yFactor *= 0.01;
-
-    if (currentCamera->getCameraType() == sofa::core::visual::VisualParams::PERSPECTIVE_TYPE)
-    {
-        gluPerspective(currentCamera->getFieldOfView(),
-                       (double) width / (double) height,
-                       vparams->zNear(),vparams->zFar());
-    }
-    else
-    {
-        double ratio = vparams->zFar() / (vparams->zNear() * 20);
-        auto tcenter = center;
-        if (tcenter[2] < 0.0)
-        {
-            ratio = -300 * (tcenter.norm2()) / tcenter[2];
-        }
-        glOrtho((-xNear * xFactor) * ratio, (xNear * xFactor) * ratio,
-                (-yNear * yFactor) * ratio, (yNear * yFactor) * ratio,
-                vparams->zNear(), vparams->zFar());
-    }
-
-    glGetDoublev(GL_PROJECTION_MATRIX,lastProjectionMatrix);
-
-    glMatrixMode(GL_MODELVIEW);
 }

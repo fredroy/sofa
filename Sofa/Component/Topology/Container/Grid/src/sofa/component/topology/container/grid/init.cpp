@@ -34,7 +34,7 @@ extern void registerSparseGridRamificationTopology(sofa::core::ObjectFactory* fa
 extern void registerSparseGridTopology(sofa::core::ObjectFactory* factory);
 extern void registerSphereGridTopology(sofa::core::ObjectFactory* factory);
 
-extern "C" {
+extern "C++" {
     SOFA_EXPORT_DYNAMIC_LIBRARY void initExternalModule();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleName();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleVersion();
@@ -76,6 +76,8 @@ void init()
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
 
         first = false;
+        extern int RegularGridTopologyClass;
+        RegularGridTopologyClass++;
     }
 }
 

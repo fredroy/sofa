@@ -30,12 +30,19 @@ set(SOURCE_FILES
     ${SOFACOMPONENTPLAYBACK_SOURCE_DIR}/WriteTopology.cpp
 )
 
-sofa_find_package(ZLIB REQUIRED)
+if(NOT DEFINED EMSCRIPTEN)
+    sofa_find_package(ZLIB REQUIRED)
+endif()
+
 sofa_find_package(Sofa.Simulation.Common REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES} ${WRAPPER_FILES})
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Common)
-target_link_libraries(${PROJECT_NAME} PUBLIC ZLIB::ZLIB)
+if(NOT DEFINED EMSCRIPTEN)
+    target_link_libraries(${PROJECT_NAME} PUBLIC ZLIB::ZLIB)
+else()
+    set_target_properties(${PROJECT_NAME}  PROPERTIES COMPILE_FLAGS "-s USE_ZLIB=1" LINK_FLAGS "-s USE_ZLIB=1")
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL Windows)
     sofa_install_libraries(TARGETS ZLIB::ZLIB)
 endif()

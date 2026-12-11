@@ -34,7 +34,7 @@ extern void registerFEMMass(sofa::core::ObjectFactory* factory);
 extern void registerNodalCapacity(sofa::core::ObjectFactory* factory);
 extern void registerFEMCapacity(sofa::core::ObjectFactory* factory);
 
-extern "C" {
+extern "C++" {
     SOFA_EXPORT_DYNAMIC_LIBRARY void initExternalModule();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleName();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleVersion();
@@ -74,6 +74,9 @@ void init()
     {
         // make sure that this plugin is registered into the PluginManager
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
+
+        extern int DiagonalMassClass;
+        DiagonalMassClass++;
 
         first = false;
     }

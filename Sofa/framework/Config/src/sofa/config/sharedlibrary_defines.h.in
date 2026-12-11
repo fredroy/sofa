@@ -22,6 +22,11 @@
 #ifndef SOFA_CONFIG_SHAREDLIBRARY_DEFINES_H
 #define SOFA_CONFIG_SHAREDLIBRARY_DEFINES_H
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#	define SOFA_EXPORT_DYNAMIC_LIBRARY EMSCRIPTEN_KEEPALIVE
+#   define SOFA_IMPORT_DYNAMIC_LIBRARY
+#else
 #ifndef WIN32
 #	define SOFA_EXPORT_DYNAMIC_LIBRARY __attribute__ ((visibility ("default")))
 #   define SOFA_IMPORT_DYNAMIC_LIBRARY
@@ -32,6 +37,7 @@
 #       pragma warning(disable : 4231)
 #       pragma warning(disable : 4910)
 #   endif
+#endif
 #endif
 
 #endif /// SOFA_CONFIG_SHAREDLIBRARY_DEFINES_H

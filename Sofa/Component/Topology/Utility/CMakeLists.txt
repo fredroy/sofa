@@ -21,15 +21,23 @@ set(SOURCE_FILES
 
 sofa_find_package(Sofa.Simulation.Core REQUIRED)
 sofa_find_package(Sofa.Component.Topology.Container.Dynamic REQUIRED)
-sofa_find_package(ZLIB BOTH_SCOPES)
+if(NOT DEFINED EMSCRIPTEN)
+    sofa_find_package(ZLIB BOTH_SCOPES)
+else()
+    
+endif()
 
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Core Sofa.Component.Topology.Container.Dynamic)
-if(ZLIB_FOUND)
-    target_link_libraries(${PROJECT_NAME} PUBLIC ZLIB::ZLIB)
-    if(CMAKE_SYSTEM_NAME STREQUAL Windows)
-        sofa_install_libraries(TARGETS ZLIB::ZLIB)
+if(NOT DEFINED EMSCRIPTEN)
+    if(ZLIB_FOUND )
+        target_link_libraries(${PROJECT_NAME} PUBLIC ZLIB::ZLIB)
+        if(CMAKE_SYSTEM_NAME STREQUAL Windows)
+            sofa_install_libraries(TARGETS ZLIB::ZLIB)
+        endif()
     endif()
+else()
+    set_target_properties(${PROJECT_NAME}  PROPERTIES COMPILE_FLAGS "-s USE_ZLIB=1" LINK_FLAGS "-s USE_ZLIB=1")
 endif()
 
 sofa_create_package_with_targets(

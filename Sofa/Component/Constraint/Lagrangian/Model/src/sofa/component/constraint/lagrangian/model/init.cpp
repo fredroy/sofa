@@ -34,7 +34,7 @@ extern void registerStopperLagrangianConstraint(sofa::core::ObjectFactory* facto
 extern void registerUniformLagrangianConstraint(sofa::core::ObjectFactory* factory);
 extern void registerUnilateralLagrangianConstraint(sofa::core::ObjectFactory* factory);
 
-extern "C" {
+extern "C++" {
     SOFA_EXPORT_DYNAMIC_LIBRARY void initExternalModule();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleName();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleVersion();

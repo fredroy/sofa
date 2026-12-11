@@ -28,7 +28,7 @@
 #elif defined(UNITY_WIN)
 #define EXPORT_API __declspec(dllexport)
 #elif defined(__GNUC__)
-#define EXPORT_API __attribute__((visibility("default")))
+#define EXPORT_API extern "C" __attribute__((visibility("default")))
 #else
 #define EXPORT
 #pragma warning Unknown dynamic link import/export semantics.
@@ -53,6 +53,7 @@ EXPORT_API int sofaPhysicsAPI_loadScene(void* api_ptr, const char* filename); //
 EXPORT_API int sofaPhysicsAPI_unloadScene(void* api_ptr); ///< Method to unload the current SOFA scene and create empty Root Node inside the given instance @param api_ptr. Return error code.
 EXPORT_API const char* sofaPhysicsAPI_loadSofaIni(void* api_ptr, const char* filePath); ///< Method to load a SOFA .ini config file at given path @filePath to define resource/example paths. Return share path.
 EXPORT_API int sofaPhysicsAPI_loadPlugin(void* api_ptr, const char* pluginPath); ///< Method to load a specific SOFA plugin using it's full path @param pluginPath. Return error code. 
+
 
 // API for animation loop
 EXPORT_API void sofaPhysicsAPI_start(void* api_ptr); ///< Method to start simulation

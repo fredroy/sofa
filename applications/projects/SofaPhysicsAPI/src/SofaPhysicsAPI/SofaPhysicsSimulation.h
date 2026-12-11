@@ -28,9 +28,7 @@
 #include <sofa/helper/system/thread/CTime.h>
 #include <sofa/simulation/Simulation.h>
 #include <sofa/core/visual/VisualParams.h>
-#include <sofa/gl/DrawToolGL.h>
 #include <sofa/component/visual/InteractiveCamera.h>
-#include <sofa/gl/Texture.h>
 #include <sofa/simulation/Node.h>
 #include <sofa/helper/logging/LoggingMessageHandler.h>
 
@@ -65,7 +63,6 @@ public:
     void reset();
     void resetView();
     void sendValue(const char* name, double value);
-    void drawGL();
 
     /// return the number of SofaPhysicsOutputMesh (i.e @sa outputMeshes size)
     unsigned int getNbOutputMeshes() const;
@@ -113,12 +110,13 @@ public:
     typedef SofaPhysicsDataMonitor::Impl::SofaDataMonitor SofaDataMonitor;
     typedef SofaPhysicsDataController::Impl::SofaDataController SofaDataController;
 #endif
-protected:
 
+protected:
     sofa::simulation::Node::SPtr m_RootNode;
     std::string sceneFileName;
+
     /// Pointer to the LoggingMessageHandler
-    sofa::helper::logging::LoggingMessageHandler* m_msgHandler;
+    sofa::helper::logging::LoggingMessageHandler* m_loggingMsgHandler;
     /// Status of the LoggingMessageHandler
     bool m_msgIsActivated;
 
@@ -139,17 +137,6 @@ protected:
     std::vector<SofaPhysicsDataController*> dataControllers;
 #endif
 
-    sofa::gl::Texture *texLogo;
-    double lastProjectionMatrix[16];
-    double lastModelviewMatrix[16];
-    GLint lastW, lastH;
-    GLint lastViewport[4];
-    bool initGLDone;
-    bool initTexturesDone;
-    bool useGUI;
-    int GUIFramerate;
-    sofa::core::visual::VisualParams* vparams;
-
     sofa::helper::system::thread::ctime_t stepTime[10];
     sofa::helper::system::thread::ctime_t timeTicks;
     sofa::helper::system::thread::ctime_t lastRedrawTime;
@@ -161,7 +148,6 @@ protected:
     void updateCurrentFPS();
     void beginStep();
     void endStep();
-    void calcProjection();
 
     virtual void createScene_impl();
 
@@ -171,6 +157,12 @@ public:
     {
         return sceneFileName.c_str();
     }
+
+    void setSceneFileName(const char* filename)
+    {
+        sceneFileName = filename;
+    }
+
     sofa::simulation::Simulation* getSimulation() const
     {
         return sofa::simulation::MainSimulation::getSimulation();
@@ -183,6 +175,16 @@ public:
     sofa::simulation::Node::SPtr getRootNode() const
     {
         return m_RootNode;
+    }
+
+    void setRootNode(sofa::simulation::Node::SPtr rootNode)
+    {
+        m_RootNode = rootNode;
+    }
+
+    int triggerUpdateOutputMeshes()
+    {
+        return updateOutputMeshes();
     }
 
 };

@@ -53,15 +53,24 @@ set(SOURCE_FILES
 )
 
 sofa_find_package(TinyXML2 REQUIRED) # BaseVTKReader
-sofa_find_package(ZLIB REQUIRED) # BlenderExporter
+if(NOT DEFINED EMSCRIPTEN)
+    sofa_find_package(ZLIB REQUIRED) # BlenderExporter
+endif()
+
 sofa_find_package(Sofa.Simulation.Core REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES} ${WRAPPER_FILES})
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Core)
-target_link_libraries(${PROJECT_NAME} PRIVATE tinyxml2::tinyxml2)
-target_link_libraries(${PROJECT_NAME} PUBLIC ZLIB::ZLIB)
-if(CMAKE_SYSTEM_NAME STREQUAL Windows)
-    sofa_install_libraries(TARGETS ZLIB::ZLIB)
+
+if(NOT DEFINED EMSCRIPTEN)
+    target_link_libraries(${PROJECT_NAME} PRIVATE tinyxml2::tinyxml2)
+    target_link_libraries(${PROJECT_NAME} PUBLIC ZLIB::ZLIB)
+    if(CMAKE_SYSTEM_NAME STREQUAL Windows)
+        sofa_install_libraries(TARGETS ZLIB::ZLIB)
+    endif()
+else()
+    target_include_directories(${PROJECT_NAME} PRIVATE ${TinyXML2_INCLUDE_DIR}) # avoid linking multiple times static lib in the final lib (dirty workaround ?)
+    set_target_properties(${PROJECT_NAME}  PROPERTIES COMPILE_FLAGS "-s USE_ZLIB=1" LINK_FLAGS "-s USE_ZLIB=1")
 endif()
 
 sofa_create_package_with_targets(

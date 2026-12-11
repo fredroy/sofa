@@ -15,7 +15,10 @@ sofa_add_subdirectory(library Core Sofa.Core ON)
 sofa_add_subdirectory(library FEM Sofa.FEM ON)
 sofa_add_subdirectory(library Simulation Sofa.Simulation ON)
 sofa_add_subdirectory(library SimpleApi Sofa.SimpleApi ON)
-sofa_add_subdirectory(library Testing Sofa.Testing ON)
+
+if(NOT DEFINED EMSCRIPTEN)
+    sofa_add_subdirectory(library Testing Sofa.Testing ON)
+endif()
 
 # Library gathering all framework libraries
 sofa_add_subdirectory(library Framework Sofa.Framework ON)

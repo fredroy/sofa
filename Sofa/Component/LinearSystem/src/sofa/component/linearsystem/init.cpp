@@ -45,7 +45,7 @@ void init()
     }
 }
 
-extern "C" {
+extern "C++" {
     SOFA_COMPONENT_LINEARSYSTEM_API void initExternalModule();
     SOFA_COMPONENT_LINEARSYSTEM_API const char* getModuleName();
     SOFA_COMPONENT_LINEARSYSTEM_API const char* getModuleVersion();
