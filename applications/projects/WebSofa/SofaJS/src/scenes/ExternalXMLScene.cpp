@@ -2,7 +2,7 @@
 
 #include <sofa/simulation/common/SceneLoaderXML.h>
 
-#include <sofa/simulation/graph/DAGSimulation.h>
+#include <sofa/simulation/Simulation.h>
 #include <sofa/helper/system/FileRepository.h>
 
 #include <sofa/component/animationloop/init.h>

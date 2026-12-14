@@ -30,7 +30,7 @@ extern void registerAMDOrderingMethod(sofa::core::ObjectFactory* factory);
 extern void registerCOLAMDOrderingMethod(sofa::core::ObjectFactory* factory);
 extern void registerNaturalOrderingMethod(sofa::core::ObjectFactory* factory);
 
-extern "C" {
+extern "C++" {
     SOFA_EXPORT_DYNAMIC_LIBRARY void initExternalModule();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleName();
     SOFA_EXPORT_DYNAMIC_LIBRARY const char* getModuleVersion();

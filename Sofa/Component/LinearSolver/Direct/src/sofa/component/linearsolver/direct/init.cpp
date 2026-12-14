@@ -111,8 +111,6 @@ void init()
         registerOrderingMethods<double>();
 
         first = false;
-        extern int SparseLDLSolverClass;
-        SparseLDLSolverClass++;
     }
 }
 

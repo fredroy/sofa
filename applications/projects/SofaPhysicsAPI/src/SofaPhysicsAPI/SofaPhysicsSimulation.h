@@ -116,7 +116,7 @@ protected:
     std::string sceneFileName;
 
     /// Pointer to the LoggingMessageHandler
-    sofa::helper::logging::LoggingMessageHandler* m_loggingMsgHandler;
+    sofa::helper::logging::LoggingMessageHandler* m_msgHandler;
     /// Status of the LoggingMessageHandler
     bool m_msgIsActivated;
 

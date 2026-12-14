@@ -211,15 +211,15 @@ void BackTrace::sig(int sig)
 namespace sofa::helper
 {
 
-BackTrace::StackTrace BackTrace::getTrace(size_t maxEntries) 
+BackTrace::StackTrace BackTrace::getTrace(size_t /* maxEntries */)
 {
     BackTrace::StackTrace result;
     return result;
 }
 void BackTrace::dump() {}
 void BackTrace::autodump() {}
-static std::string SigDescription(int sig) { return "";}
-void BackTrace::sig(int sig){}
+// static std::string SigDescription(int sig) { return "";}
+void BackTrace::sig(int /* sig */){}
 
 }
 

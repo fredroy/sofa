@@ -330,7 +330,7 @@ if(DEFINED EMSCRIPTEN)
     target_compile_options(${PROJECT_NAME} PUBLIC "-flto") # useless ?
     target_link_options(${PROJECT_NAME} PUBLIC "-flto")
 
-    set_target_properties(${PROJECT_NAME}  PROPERTIES COMPILE_FLAGS "-sMALLOC=mimalloc" LINK_FLAGS "-sMALLOC=mimalloc")
+    set_target_properties(${PROJECT_NAME}  PROPERTIES LINK_FLAGS "-sMALLOC=mimalloc")
 endif()
 
 set_target_properties(${PROJECT_NAME} PROPERTIES FOLDER Sofa.Framework) # IDE folder

@@ -81,13 +81,6 @@ void init()
         // make sure that this plugin is registered into the PluginManager
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
 
-        extern int TriangleCollisionModelClass;
-        TriangleCollisionModelClass++;
-        extern int LineCollisionModelClass;
-        LineCollisionModelClass++;
-        extern int PointCollisionModelClass;
-        PointCollisionModelClass++;
-
         first = false;
     }
 }

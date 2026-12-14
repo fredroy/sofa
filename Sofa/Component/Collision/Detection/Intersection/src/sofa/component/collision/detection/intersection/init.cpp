@@ -30,7 +30,10 @@ extern void registerDiscreteIntersection(sofa::core::ObjectFactory* factory);
 extern void registerLocalMinDistance(sofa::core::ObjectFactory* factory);
 extern void registerMinProximityIntersection(sofa::core::ObjectFactory* factory);
 extern void registerNewProximityIntersection(sofa::core::ObjectFactory* factory);
+
+#if not defined(EMSCRIPTEN)
 extern void registerCCDTightInclusionIntersection(sofa::core::ObjectFactory* factory);
+#endif
 
 extern "C++" {
     SOFA_EXPORT_DYNAMIC_LIBRARY void initExternalModule();
@@ -60,7 +63,9 @@ void registerObjects(sofa::core::ObjectFactory* factory)
     registerLocalMinDistance(factory);
     registerMinProximityIntersection(factory);
     registerNewProximityIntersection(factory);
+#if not defined(EMSCRIPTEN)
     registerCCDTightInclusionIntersection(factory);
+#endif()
 }
 
 void init()
@@ -70,9 +75,6 @@ void init()
     {
         // make sure that this plugin is registered into the PluginManager
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
-
-        extern int MinProximityIntersectionClass;
-        MinProximityIntersectionClass++;
 
         first = false;
     }

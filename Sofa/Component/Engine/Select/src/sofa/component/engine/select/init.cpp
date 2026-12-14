@@ -93,11 +93,6 @@ void registerObjects(sofa::core::ObjectFactory* factory)
     registerValuesFromPositions(factory);
 }
 
-namespace boxroi
-{
-    extern int BoxROIClass;
-}
-
 void init()
 {
     static bool first = true;
@@ -105,8 +100,6 @@ void init()
     {
         // make sure that this plugin is registered into the PluginManager
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
-
-        boxroi::BoxROIClass++;
 
         first = false;
     }

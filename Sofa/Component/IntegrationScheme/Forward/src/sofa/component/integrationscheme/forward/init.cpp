@@ -73,8 +73,6 @@ void init()
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
 
         first = false;
-        extern int EulerImplicitSolverClass;
-        EulerImplicitSolverClass++;
     }
 }
 

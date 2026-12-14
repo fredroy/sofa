@@ -49,20 +49,20 @@ set(HTML_FILE
 # For caduceus
 set(SOFAJS_DEPENDENCIES
     # Sofa.Simulation.Graph  # already by everybody
-    Sofa.Component.AnimationLoop
+    # Sofa.Component.AnimationLoop
     # Sofa.Component.Collision.Geometry
-    Sofa.Component.Collision.Detection.Algorithm
-    Sofa.Component.Collision.Detection.Intersection
-    Sofa.Component.Collision.Response.Contact
+    # Sofa.Component.Collision.Detection.Algorithm
+    # Sofa.Component.Collision.Detection.Intersection
+    # Sofa.Component.Collision.Response.Contact
     # Sofa.Component.Constraint.Lagrangian.Correction
     # Sofa.Component.Constraint.Lagrangian.Solver
-    Sofa.Component.IO.Mesh
+    # Sofa.Component.IO.Mesh
     # Sofa.Component.LinearSolver.Iterative
     # Sofa.Component.Mapping.Linear
     # Sofa.Component.Mass
     # Sofa.Component.ODESolver.Backward
     # Sofa.Component.StateContainer
-    Sofa.Component.SolidMechanics.FEM.Elastic
+    # Sofa.Component.SolidMechanics.FEM.Elastic
     # Sofa.Component.Topology.Container.Grid
     # Sofa.Component.Topology.Container.Constant
     SofaPhysicsAPI
@@ -96,7 +96,6 @@ if(SOFAJS_BUILD_JS_FILE)
             -sEXPORTED_FUNCTIONS=_free,_malloc \
             --shell-file ${HTML_FILE} \
             -s MINIFY_HTML=0 \
-            --preload-file ${SOFAJS_ASSET_DIR} \
             ")
 
         set_target_properties(${SOFAJS_EXE_TARGET} PROPERTIES

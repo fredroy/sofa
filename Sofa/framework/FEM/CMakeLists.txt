@@ -45,7 +45,7 @@ set(SOURCE_FILES
     ${SOFAFEMSRC_ROOT}/FiniteElement[QuadraticTriangle].cpp
 )
 
-find_package(Sofa.Core REQUIRED)
+sofa_find_package(Sofa.Core REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})
 

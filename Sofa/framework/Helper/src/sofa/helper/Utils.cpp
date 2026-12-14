@@ -124,6 +124,8 @@ static std::string computeExecutablePath()
     path = std::string(&real_path[0]);
 
 #else  // Linux
+
+#if not defined(EMSCRIPTEN)
     std::vector<char> buffer(PATH_MAX);
     if (readlink("/proc/self/exe", &buffer[0], buffer.size()) == -1) {
         int error = errno;
@@ -131,6 +133,8 @@ static std::string computeExecutablePath()
     } else {
         path = std::string(&buffer[0]);
     }
+#endif
+
 #endif
 
     return FileSystem::cleanPath(path);

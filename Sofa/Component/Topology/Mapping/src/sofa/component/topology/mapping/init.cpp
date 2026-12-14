@@ -81,11 +81,6 @@ void init()
         // make sure that this plugin is registered into the PluginManager
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
 
-        extern int Hexa2TetraTopologicalMappingClass;
-        Hexa2TetraTopologicalMappingClass++;
-        extern int Tetra2TriangleTopologicalMappingClass;
-        Tetra2TriangleTopologicalMappingClass++;
-
         first = false;
     }
 }

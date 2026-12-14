@@ -8,21 +8,18 @@ set(HEADER_FILES
     ${SOFAPHYSICSAPI_SRC_DIR}/SofaPhysicsOutputMesh_impl.h
     ${SOFAPHYSICSAPI_SRC_DIR}/SofaPhysicsSimulation.h
     ${SOFAPHYSICSAPI_SRC_DIR}/SofaPhysicsBindings.h
-    ${SOFAPHYSICSAPI_SRC_DIR}/fakegui.h
 )
 
 set(SOURCE_FILES
     ${SOFAPHYSICSAPI_SRC_DIR}/SofaPhysicsOutputMesh.cpp
     ${SOFAPHYSICSAPI_SRC_DIR}/SofaPhysicsSimulation.cpp
     ${SOFAPHYSICSAPI_SRC_DIR}/SofaPhysicsBindings.cpp
-    ${SOFAPHYSICSAPI_SRC_DIR}/fakegui.cpp
 )
 
 
 sofa_find_package(Sofa.Simulation.Common REQUIRED)
 sofa_find_package(Sofa.SimpleApi REQUIRED)
 sofa_find_package(Sofa.Component REQUIRED)
-sofa_find_package(Sofa.GUI.Common REQUIRED)
 sofa_find_package(SofaValidation QUIET)
 
 if(SofaValidation_FOUND)
@@ -40,7 +37,7 @@ else()
 endif()
 
 add_library(${PROJECT_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})
-target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Common Sofa.GUI.Common Sofa.SimpleApi)
+target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Simulation.Common Sofa.SimpleApi)
 target_link_libraries(${PROJECT_NAME} PUBLIC Sofa.Component)
 
 if(SofaValidation_FOUND)

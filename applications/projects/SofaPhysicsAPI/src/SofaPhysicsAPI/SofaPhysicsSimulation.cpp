@@ -35,9 +35,6 @@
 
 #include <sofa/simulation/Simulation.h>
 
-#include <sofa/gui/common/GUIManager.h>
-#include <sofa/gui/common/init.h>
-
 #include <sofa/helper/init.h>
 
 #include <sofa/type/Vec.h>
@@ -45,20 +42,19 @@
 #include <cmath>
 #include <iostream>
 
-#include <sofa/simulation/graph/init.h>
 #include <sofa/simpleapi/SimpleApi.h>
 
 #include <sofa/simulation/common/xml/BaseElement.h>
 #include <sofa/simulation/common/xml/ObjectElement.h>
-#include <sofa/simulation/DefaultTaskScheduler.h>
-#include <sofa/simulation/MainTaskSchedulerFactory.h>
+#include <sofa/simulation/task/DefaultTaskScheduler.h>
+#include <sofa/simulation/task/MainTaskSchedulerFactory.h>
 
 #include <sofa/helper/logging/ConsoleMessageHandler.h>
 
 SofaPhysicsAPI::SofaPhysicsAPI(bool useGUI, int GUIFramerate)
     : impl(new SofaPhysicsSimulation(useGUI, GUIFramerate))
 {
-    sofa::simulation::graph::init();
+
 }
 
 SofaPhysicsAPI::~SofaPhysicsAPI()
@@ -321,9 +317,9 @@ SofaPhysicsSimulation::SofaPhysicsSimulation(bool useGUI_, int GUIFramerate_)
 
 
     // create message handler
-    m_loggingMsgHandler = new LoggingMessageHandler(); // useful for unity
+    m_msgHandler = new LoggingMessageHandler(); // useful for unity
     MessageDispatcher::clearHandlers();
-    MessageDispatcher::addHandler(m_loggingMsgHandler);
+    MessageDispatcher::addHandler(m_msgHandler);
     MessageDispatcher::addHandler(new ConsoleMessageHandler()); // useful for JS
 
     m_RootNode = NULL;
@@ -349,7 +345,7 @@ SofaPhysicsSimulation::~SofaPhysicsSimulation()
     }
     outputMeshMap.clear();
 
-    if ( useGUI ) {
+    //if ( useGUI ) {
       // GUI Cleanup
       //groot = dynamic_cast<sofa::simulation::Node*>( sofa::gui::common::GUIManager::CurrentSimulation() );
 
@@ -358,12 +354,12 @@ SofaPhysicsSimulation::~SofaPhysicsSimulation()
 
 
       //sofa::gui::common::GUIManager::closeGUI();
-    }
+    //}
 
     MessageDispatcher::rmHandler(m_msgHandler);
 
     if (m_msgIsActivated)
-        m_loggingMsgHandler->deactivate();
+        m_msgHandler->deactivate();
 
     const auto& msgHandlers = MessageDispatcher::getHandlers();
     for(auto* msgHandler : msgHandlers)
@@ -375,7 +371,7 @@ SofaPhysicsSimulation::~SofaPhysicsSimulation()
         }
     }
 
-    m_loggingMsgHandler = nullptr;
+    m_msgHandler = nullptr;
 }
 
 const char *SofaPhysicsSimulation::APIName()
@@ -732,9 +728,9 @@ SofaPhysicsOutputMesh** SofaPhysicsSimulation::getOutputMeshes()
 int SofaPhysicsSimulation::activateMessageHandler(bool value)
 {
     if (value)
-        m_loggingMsgHandler->activate();
+        m_msgHandler->activate();
     else
-        m_loggingMsgHandler->deactivate();
+        m_msgHandler->deactivate();
 
     m_msgIsActivated = value;
 
@@ -743,12 +739,12 @@ int SofaPhysicsSimulation::activateMessageHandler(bool value)
 
 int SofaPhysicsSimulation::getNbMessages()
 {
-    return static_cast<int>(m_loggingMsgHandler->getMessages().size());
+    return static_cast<int>(m_msgHandler->getMessages().size());
 }
 
 std::string SofaPhysicsSimulation::getMessage(int messageId, int& msgType)
 {
-    const std::vector<sofa::helper::logging::Message>& msgs = m_loggingMsgHandler->getMessages();
+    const std::vector<sofa::helper::logging::Message>& msgs = m_msgHandler->getMessages();
 
     if (messageId >= (int)msgs.size()) {
         msgType = -1;
@@ -761,7 +757,7 @@ std::string SofaPhysicsSimulation::getMessage(int messageId, int& msgType)
 
 int SofaPhysicsSimulation::clearMessages()
 {
-    m_loggingMsgHandler->reset();
+    m_msgHandler->reset();
 
     return API_SUCCESS;
 }

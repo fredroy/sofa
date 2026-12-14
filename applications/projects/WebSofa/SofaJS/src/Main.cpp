@@ -4,9 +4,6 @@
 #include <sofa/simulation/Node.h>
 #include <sofa/simulation/common/SceneLoaderXML.h>
 #include <sofa/simpleapi/SimpleApi.h>
-#include <sofa/simulation/graph/DAGSimulation.h>
-
-#include <sofa/simulation/graph/init.h>
 
 #include <scenes/SimpleXMLScene.h>
 #include <scenes/TetrahedronFEMXMLScene.h>
@@ -49,6 +46,7 @@ int executeScene()
 //    	return 1;
 //    }
 
+    return 0;
 }
 
 int main(int argc, char** argv)
