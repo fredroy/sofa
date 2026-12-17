@@ -1,285 +1,166 @@
 <!DOCTYPE html>
 <html>
-    <head>
-        <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <title>SofaJS with Babylon.js</title>
 
-        <title>Babylon.js sample code</title>
+    <!-- Babylon.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dat-gui/0.6.2/dat.gui.min.js"></script>
+    <script src="https://assets.babylonjs.com/generated/Assets.js"></script>
+    <script src="https://cdn.babylonjs.com/recast.js"></script>
+    <script src="https://cdn.babylonjs.com/ammo.js"></script>
+    <script src="https://cdn.babylonjs.com/havok/HavokPhysics_umd.js"></script>
+    <script src="https://cdn.babylonjs.com/cannon.js"></script>
+    <script src="https://cdn.babylonjs.com/Oimo.js"></script>
+    <script src="https://cdn.babylonjs.com/earcut.min.js"></script>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/materialsLibrary/babylonjs.materials.min.js"></script>
+    <script src="https://cdn.babylonjs.com/proceduralTexturesLibrary/babylonjs.proceduralTextures.min.js"></script>
+    <script src="https://cdn.babylonjs.com/postProcessesLibrary/babylonjs.postProcess.min.js"></script>
+    <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.js"></script>
+    <script src="https://cdn.babylonjs.com/serializers/babylonjs.serializers.min.js"></script>
+    <script src="https://cdn.babylonjs.com/gui/babylon.gui.min.js"></script>
+    <script src="https://cdn.babylonjs.com/inspector/babylon.inspector.bundle.js"></script>
+    <script src="SofaJS_SOFA.js"></script>
 
-        <!-- Babylon.js -->
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/dat-gui/0.6.2/dat.gui.min.js"></script>
-        <script src="https://assets.babylonjs.com/generated/Assets.js"></script>
-        <script src="https://cdn.babylonjs.com/recast.js"></script>
-        <script src="https://cdn.babylonjs.com/ammo.js"></script>
-        <script src="https://cdn.babylonjs.com/havok/HavokPhysics_umd.js"></script>
-        <script src="https://cdn.babylonjs.com/cannon.js"></script>
-        <script src="https://cdn.babylonjs.com/Oimo.js"></script>
-        <script src="https://cdn.babylonjs.com/earcut.min.js"></script>
-        <script src="https://cdn.babylonjs.com/babylon.js"></script>
-        <script src="https://cdn.babylonjs.com/materialsLibrary/babylonjs.materials.min.js"></script>
-        <script src="https://cdn.babylonjs.com/proceduralTexturesLibrary/babylonjs.proceduralTextures.min.js"></script>
-        <script src="https://cdn.babylonjs.com/postProcessesLibrary/babylonjs.postProcess.min.js"></script>
-        <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.js"></script>
-        <script src="https://cdn.babylonjs.com/serializers/babylonjs.serializers.min.js"></script>
-        <script src="https://cdn.babylonjs.com/gui/babylon.gui.min.js"></script>
-        <script src="https://cdn.babylonjs.com/inspector/babylon.inspector.bundle.js"></script>
-        <!-- {{{ SCRIPT }}} -->
-        {{{ SCRIPT }}}
-        <script type="text/javascript" src="SofaJS_SOFA.js"></script>
-
-        <style>
-            html, body {
-                overflow: hidden;
-                width: 100%;
-                height: 100%;
-                margin: 0;
-                padding: 0;
-            }
-
-            #renderCanvas {
-                width: 100%;
-                height: 100%;
-                touch-action: none;
-            }
-            
-            #canvasZone {
-                width: 100%;
-                height: 60%;
-            }
-
-            #fps {
-                position: absolute;
-                background-color: black;
-                border: 2px solid red;
-                text-align: center;
-                font-size: 16px;
-                color: white;
-                top: 15px;
-                right: 10px;
-                width: 60px;
-                height: 20px;
-            }
-
-            .spinner {
-                height: 20px;
-                width: 20px;
-                margin: 0px auto;
-                -webkit-animation: rotation .8s linear infinite;
-                -moz-animation: rotation .8s linear infinite;
-                -o-animation: rotation .8s linear infinite;
-                animation: rotation 0.8s linear infinite;
-                border-left: 10px solid rgb(0,150,240);
-                border-right: 10px solid rgb(0,150,240);
-                border-bottom: 10px solid rgb(0,150,240);
-                border-top: 10px solid rgb(100,0,200);
-                border-radius: 100%;
-                background-color: rgb(200,100,250);
-              }
-              @-webkit-keyframes rotation {
-                from {-webkit-transform: rotate(0deg);}
-                to {-webkit-transform: rotate(360deg);}
-              }
-              @-moz-keyframes rotation {
-                from {-moz-transform: rotate(0deg);}
-                to {-moz-transform: rotate(360deg);}
-              }
-              @-o-keyframes rotation {
-                from {-o-transform: rotate(0deg);}
-                to {-o-transform: rotate(360deg);}
-              }
-              @keyframes rotation {
-                from {transform: rotate(0deg);}
-                to {transform: rotate(360deg);}
-              }
-
-            textarea.emscripten { font-family: monospace; width: 100%; }
-            div.emscripten { text-align: center; }
-        </style>
-    </head>
+    <style>
+        html, body { overflow: hidden; width: 100%; height: 100%; margin: 0; padding: 0; }
+        #renderCanvas { width: 100%; height: 100%; touch-action: none; }
+        #canvasZone { width: 100%; height: 60%; }
+        #fps {
+            position: absolute; top: 15px; right: 10px; width: 60px; height: 20px;
+            background-color: black; border: 2px solid red;
+            text-align: center; font-size: 16px; color: white;
+        }
+        .spinner {
+            height: 20px; width: 20px; margin: 0 auto;
+            animation: rotation 0.8s linear infinite;
+            border-left: 10px solid rgb(0,150,240);
+            border-right: 10px solid rgb(0,150,240);
+            border-bottom: 10px solid rgb(0,150,240);
+            border-top: 10px solid rgb(100,0,200);
+            border-radius: 100%;
+            background-color: rgb(200,100,250);
+        }
+        @keyframes rotation {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        div.emscripten { text-align: center; }
+    </style>
+</head>
 <body>
-
     <div id="fps">0</div>
     <div id="canvasZone"><canvas id="renderCanvas"></canvas></div>
+
     <script>
-        let divFps = document.getElementById("fps");
-        var canvas = document.getElementById("renderCanvas");
+        const divFps = document.getElementById("fps");
+        const canvas = document.getElementById("renderCanvas");
+        let animateSofa = false;
 
-        var startRenderLoop = function (engine, canvas) {
-            engine.runRenderLoop(function () {
-                if (sceneToRender && sceneToRender.activeCamera) {
-                    sceneToRender.render();
-                    if(animateSofa) {
-                        SOFA_API.step();
-                        SOFA_API.updateMeshes();
-                    }
-                    divFps.innerHTML = engine.getFps().toFixed() + " fps";
-                }
-            });
-        }
+        const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+        // SofaJS_SOFA.js uses this global "scene"
+        var scene = new BABYLON.Scene(engine);
+        const camera = new BABYLON.ArcRotateCamera("camera", Math.PI, Math.PI / 2.5, 80, BABYLON.Vector3.Zero());
+        camera.attachControl(canvas, true);
+        new BABYLON.HemisphericLight("light", new BABYLON.Vector3(0, 1, 0), scene);
 
-        // "global" (i.e scene-wise) parameters
-        var animateSofa = false;
-        var engine = null;
-        var scene = null;
-        var camera = null;
-        var sceneToRender = null;
-        var light = null;
-        var createDefaultEngine = function() { return new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true,  disableWebGL2Support: false}); };
-        const createScene =  () => {
-            scene = new BABYLON.Scene(engine);
-            camera = new BABYLON.ArcRotateCamera("camera", Math.PI, Math.PI / 2.5, 80, new BABYLON.Vector3(0, 0, 0));
-            camera.attachControl(canvas, true);
-            light = new BABYLON.HemisphericLight("light", new BABYLON.Vector3(0, 1, 0));
-
-            return scene;
-        }
-        window.initFunction = async function() {
-            var asyncEngineCreation = async function() {
-                try {
-                    return createDefaultEngine();
-                } catch(e) {
-                    console.log("the available createEngine function failed. Creating the default engine instead");
-                    return createDefaultEngine();
-                }
+        engine.runRenderLoop(() => {
+            if (animateSofa) {
+                SOFA_API.step();
+                SOFA_API.updateMeshes();
             }
-
-            window.engine = await asyncEngineCreation();
-            if (!engine) throw 'engine should not be null.';
-            startRenderLoop(engine, canvas);
-            window.scene = createScene();
-        };
-
-        initFunction().then(() => {
-            sceneToRender = scene                    
+            scene.render();
+            divFps.textContent = engine.getFps().toFixed() + " fps";
         });
 
-        // Resize
-        window.addEventListener("resize", function () {
-            engine.resize();
-        });
+        window.addEventListener("resize", () => engine.resize());
     </script>
-    <!-- <textarea class="emscripten" id="output" rows="10"></textarea> -->
-    <script type='text/javascript'>
-      var Module = {
-        print: (function() {
-          var element = document.getElementById('output');
-          if (element) element.value = ''; // clear browser cache
-          return function(text) {
-            if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(' ');
-            // These replacements are necessary if you render to raw HTML
-            //text = text.replace(/&/g, "&amp;");
-            //text = text.replace(/</g, "&lt;");
-            //text = text.replace(/>/g, "&gt;");
-            //text = text.replace('\n', '<br>', 'g');
-            console.log(text);
-            if (element) {
-              element.value += text + "\n";
-              element.scrollTop = element.scrollHeight; // focus on bottom
-            }
-          };
-        })(),
-      };
-    </script>
-        <hr/>
-        <figure style="overflow:visible;" id="spinner"><div class="spinner"></div><center style="margin-top:0.5em"><strong>emscripten</strong></center></figure>
-        <div class="emscripten" id="status">Downloading...</div>
-        <div class="emscripten">
-          <progress value="0" max="100" id="progress" hidden=1></progress>  
-        </div>
+
+    <hr/>
+    <figure style="overflow:visible;" id="spinner">
+        <div class="spinner"></div>
+        <center style="margin-top:0.5em"><strong>emscripten</strong></center>
+    </figure>
+    <div class="emscripten" id="status">Downloading...</div>
+    <div class="emscripten"><progress value="0" max="100" id="progress" hidden></progress></div>
     <hr/>
 
-    <script type='text/javascript'>
-      var statusElement = document.getElementById('status');
-      var progressElement = document.getElementById('progress');
-      var spinnerElement = document.getElementById('spinner');
+    <button id="button_testapi" disabled>Test API</button>
+    <button id="button_loadNoResource" disabled>Load SOFA (No resource)</button>
+    <button id="button_load" disabled>Load SOFA</button>
+    <button id="button_startsofa" disabled>Start</button>
+    <button id="button_stopsofa" disabled>Stop</button>
 
-      var Module = {
-        print: (function() {
-          var element = document.getElementById('output');
-          if (element) element.value = ''; // clear browser cache
-          return function(text) {
-            if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(' ');
-            // These replacements are necessary if you render to raw HTML
-            //text = text.replace(/&/g, "&amp;");
-            //text = text.replace(/</g, "&lt;");
-            //text = text.replace(/>/g, "&gt;");
-            //text = text.replace('\n', '<br>', 'g');
-            console.log(text);
-            if (element) {
-              element.value += text + "\n";
-              element.scrollTop = element.scrollHeight; // focus on bottom
-            }
-          };
-        })(),
-        setStatus: (text) => {
-          if (!Module.setStatus.last) Module.setStatus.last = { time: Date.now(), text: '' };
-          if (text === Module.setStatus.last.text) return;
-          var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
-          var now = Date.now();
-          if (m && now - Module.setStatus.last.time < 30) return; // if this is a progress update, skip it if too soon
-          Module.setStatus.last.time = now;
-          Module.setStatus.last.text = text;
-          if (m) {
-            text = m[1];
-            progressElement.value = parseInt(m[2])*100;
-            progressElement.max = parseInt(m[4])*100;
-            progressElement.hidden = false;
-            spinnerElement.hidden = false;
-          } else {
-            progressElement.value = null;
-            progressElement.max = null;
-            progressElement.hidden = true;
-            if (!text) spinnerElement.hidden = true;
-          }
-          statusElement.innerHTML = text;
-        },
-        totalDependencies: 0,
-        monitorRunDependencies: (left) => {
-          Module.totalDependencies = Math.max(Module.totalDependencies, left);
-          Module.setStatus(left ? 'Preparing... (' + (Module.totalDependencies-left) + '/' + Module.totalDependencies + ')' : 'All downloads complete.');
-        }
-      };
-      Module.setStatus('Downloading...');
-      window.onerror = () => {
-        Module.setStatus('Exception thrown, see JavaScript console');
-        spinnerElement.style.display = 'none';
-        Module.setStatus = (text) => {
-          if (text) console.error('[post-exception status] ' + text);
-        };
-      };
-    </script>
-    <button id="button_testapi">Test API</button>
-    <button id="button_load">Load SOFA</button>
-<!--     <button id="button_step">Step</button>
-    <button id="button_loadmeshes">Load Meshes</button> -->
-    <button id="button_startsofa">Start</button>
-    <button id="button_stopsofa">Stop</button>
     <script>
-        document.getElementById("button_startsofa").addEventListener("click", () => {
-            animateSofa = true;
-        });
-        document.getElementById("button_stopsofa").addEventListener("click", () => {
-            animateSofa = false;
-        });
+        const statusElement = document.getElementById("status");
+        const progressElement = document.getElementById("progress");
+        const spinnerElement = document.getElementById("spinner");
+        const byId = (id) => document.getElementById(id);
 
-        document.getElementById("button_testapi").addEventListener("click", () => {
+        // Must be defined before the Emscripten script below, and only once
+        var Module = {
+            print: (...args) => console.log(args.join(" ")),
+            setStatus: (text) => {
+                const m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+                progressElement.hidden = !m;
+                if (m) {
+                    text = m[1];
+                    progressElement.value = Number(m[2]);
+                    progressElement.max = Number(m[4]);
+                }
+                spinnerElement.hidden = !text;
+                statusElement.textContent = text;
+            },
+            totalDependencies: 0,
+            monitorRunDependencies: (left) => {
+                Module.totalDependencies = Math.max(Module.totalDependencies, left);
+                Module.setStatus(left
+                    ? "Preparing... (" + (Module.totalDependencies - left) + "/" + Module.totalDependencies + ")"
+                    : "All downloads complete.");
+            },
+            onRuntimeInitialized: () => {
+                byId("button_testapi").disabled = false;
+                byId("button_loadNoResource").disabled = false;
+                byId("button_load").disabled = false;
+            }
+        };
+        Module.setStatus("Downloading...");
+
+        window.onerror = () => {
+            Module.setStatus("Exception thrown, see JavaScript console");
+            spinnerElement.style.display = "none";
+        };
+
+        byId("button_testapi").addEventListener("click", () => {
             console.log("Test API " + SOFA_API.testAPI());
         });
-        document.getElementById("button_load").addEventListener("click", () => {
-            const result = SOFA_API.load()
+        byId("button_loadNoResource").addEventListener("click", () => {
+            const result = SOFA_API.loadNoResource();
             console.log("Load scene return " + result);
-            if(result >= 0) {
+            if (result >= 0) {
                 SOFA_API.setupMeshes();
+                byId("button_loadNoResource").disabled = true;
+                byId("button_load").disabled = true;
+                byId("button_startsofa").disabled = false;
+                byId("button_stopsofa").disabled = false;
             }
         });
-        // document.getElementById("button_step").addEventListener("click", () => {
-        //     SOFA_API.step();
-        // });
-        // document.getElementById("button_loadmeshes").addEventListener("click", () => {
-        //     SOFA_API.setupMeshes();
-        // });
+        byId("button_load").addEventListener("click", () => {
+            const result = SOFA_API.load();
+            console.log("Load scene return " + result);
+            if (result >= 0) {
+                SOFA_API.setupMeshes();
+                byId("button_loadNoResource").disabled = true;
+                byId("button_load").disabled = true;
+                byId("button_startsofa").disabled = false;
+                byId("button_stopsofa").disabled = false;
+            }
+        });
+        byId("button_startsofa").addEventListener("click", () => { animateSofa = true; });
+        byId("button_stopsofa").addEventListener("click", () => { animateSofa = false; });
+    </script>
 
-   </script>
+    {{{ SCRIPT }}}
 </body>
 </html>
-
-

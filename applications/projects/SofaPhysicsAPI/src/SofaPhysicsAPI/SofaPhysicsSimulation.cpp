@@ -36,6 +36,7 @@
 #include <sofa/simulation/Simulation.h>
 
 #include <sofa/helper/init.h>
+#include <sofa/simulation/common//init.h>
 
 #include <sofa/type/Vec.h>
 
@@ -301,6 +302,8 @@ SofaPhysicsSimulation::SofaPhysicsSimulation(bool useGUI_, int GUIFramerate_)
     : m_msgIsActivated(false)
 {
     sofa::helper::init();
+    sofa::simulation::common::init();
+
     static bool first = true;
     if (first)
     {
@@ -313,7 +316,7 @@ SofaPhysicsSimulation::SofaPhysicsSimulation(bool useGUI_, int GUIFramerate_)
             &sofa::simulation::DefaultTaskScheduler::create);
 #endif
         first = false;
-    }    
+    }
 
 
     // create message handler
@@ -325,9 +328,10 @@ SofaPhysicsSimulation::SofaPhysicsSimulation(bool useGUI_, int GUIFramerate_)
     m_RootNode = NULL;
 
     assert(sofa::simulation::MainSimulation::getSimulation());
-
+#if not defined(EMSCRIPTEN)
     sofa::core::ObjectFactory::AddAlias("VisualModel", "OglModel", true,
             &classVisualModel);
+#endif
 
     sofa::helper::system::PluginManager::getInstance().init();
 

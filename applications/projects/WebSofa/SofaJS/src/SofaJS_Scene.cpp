@@ -38,9 +38,9 @@ int postSetup(sofa::simulation::NodeSPtr root, SofaPhysicsSimulation* simu)
 
 sofa::simulation::NodeSPtr setupTetrahedronFEMXMLScene()
 {
-    //TetrahedronFEMXMLScene scene;
-    //return scene.getRoot();
-    return sofa::simulation::NodeSPtr();
+    TetrahedronFEMXMLScene scene;
+    return scene.getRoot();
+    //return sofa::simulation::NodeSPtr();
 }
 
 sofa::simulation::NodeSPtr setupExternalXMLScene()

@@ -2,7 +2,7 @@
 
 #include <sofa/simulation/common/SceneLoaderXML.h>
 
-#include <sofa/component/odesolver/backward/init.h>
+#include <sofa/component/integrationscheme/backward/init.h>
 #include <sofa/component/linearsolver/direct/init.h>
 #include <sofa/component/topology/container/grid/init.h>
 #include <sofa/component/topology/container/dynamic/init.h>
@@ -19,7 +19,7 @@
 sofa::simulation::NodeSPtr TetrahedronFEMXMLScene::getRoot()
 {
     // static linking of all necessary components
-    sofa::component::odesolver::backward::init(); // EulerImplicitSolver
+    sofa::component::integrationscheme::backward::init(); // EulerImplicitSolver
     sofa::component::linearsolver::direct::init(); // SparseLDLSolver
     sofa::component::topology::container::grid::init(); // RegularGridTopology
     sofa::component::topology::container::dynamic::init(); // TetrahedronSet*
@@ -40,7 +40,7 @@ sofa::simulation::NodeSPtr TetrahedronFEMXMLScene::getRoot()
     <DefaultAnimationLoop />
 
     <Node name="Beam_TetrahedronFEMForceField">
-        <EulerImplicitSolver name="cg_odesolver" printLog="false"  rayleighStiffness="0.1" rayleighMass="0.1" />
+        <EulerImplicitIntegrationScheme name="cg_odesolver" printLog="false"  rayleighStiffness="0.1" rayleighMass="0.1" />
         <SparseLDLSolver />
 
         <RegularGridTopology name="grid" min="-5 -5 0" max="5 5 40" n="5 5 20"/>

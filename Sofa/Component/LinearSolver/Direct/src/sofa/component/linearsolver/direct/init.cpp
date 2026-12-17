@@ -110,6 +110,10 @@ void init()
         registerOrderingMethods<float>();
         registerOrderingMethods<double>();
 
+#if defined(EMSCRIPTEN)
+        registerObjects(sofa::core::ObjectFactory::getInstance());
+#endif
+
         first = false;
     }
 }

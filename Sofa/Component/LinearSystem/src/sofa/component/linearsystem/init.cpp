@@ -33,18 +33,6 @@ extern void registerConstantSparsityProjectionMethod(sofa::core::ObjectFactory* 
 extern void registerMatrixLinearSystem(sofa::core::ObjectFactory* factory);
 extern void registerMatrixProjectionMethod(sofa::core::ObjectFactory* factory);
 
-void init()
-{
-    static bool first = true;
-    if (first)
-    {
-        // make sure that this plugin is registered into the PluginManager
-        sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
-
-        first = false;
-    }
-}
-
 extern "C++" {
     SOFA_COMPONENT_LINEARSYSTEM_API void initExternalModule();
     SOFA_COMPONENT_LINEARSYSTEM_API const char* getModuleName();
@@ -86,6 +74,22 @@ void registerObjects(sofa::core::ObjectFactory* factory)
     registerConstantSparsityProjectionMethod(factory);
     registerMatrixLinearSystem(factory);
     registerMatrixProjectionMethod(factory);
+}
+
+void init()
+{
+    static bool first = true;
+    if (first)
+    {
+        // make sure that this plugin is registered into the PluginManager
+        sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
+
+#if defined(EMSCRIPTEN)
+        registerObjects(sofa::core::ObjectFactory::getInstance());
+#endif
+
+        first = false;
+    }
 }
 
 } // namespace sofa::component::linearsystem
