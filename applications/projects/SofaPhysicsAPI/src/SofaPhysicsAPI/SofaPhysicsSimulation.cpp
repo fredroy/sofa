@@ -307,7 +307,7 @@ SofaPhysicsSimulation::SofaPhysicsSimulation(bool useGUI_, int GUIFramerate_)
     static bool first = true;
     if (first)
     {
-#if (EMSCRIPTEN)
+#if (__EMSCRIPTEN__)
 
         // global variables which are not init if used with static libraries
         sofa::helper::Creator<sofa::simulation::xml::BaseElement::NodeFactory, sofa::simulation::xml::ObjectElement> ObjectNodeClass("Object");
@@ -328,7 +328,7 @@ SofaPhysicsSimulation::SofaPhysicsSimulation(bool useGUI_, int GUIFramerate_)
     m_RootNode = NULL;
 
     assert(sofa::simulation::MainSimulation::getSimulation());
-#if not defined(EMSCRIPTEN)
+#if not defined(__EMSCRIPTEN__)
     sofa::core::ObjectFactory::AddAlias("VisualModel", "OglModel", true,
             &classVisualModel);
 #endif

@@ -3,6 +3,11 @@ project(Sofa
     HOMEPAGE_URL https://www.sofa-framework.org/
 ) # Cannot use VERSION with patch like "00"
 
+if(EMSCRIPTEN)
+    set(CMAKE_CXX_CREATE_SHARED_LIBRARY
+        "<CMAKE_CXX_COMPILER> <CMAKE_SHARED_LIBRARY_CXX_FLAGS> <LANGUAGE_COMPILE_FLAGS> <LINK_FLAGS> <CMAKE_SHARED_LIBRARY_CREATE_CXX_FLAGS> -o <TARGET> <OBJECTS> <LINK_LIBRARIES>")
+endif()
+
 include(CMakeDependentOption)
 
 
@@ -138,7 +143,6 @@ if(UNIX)
         set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
     endif()
 endif(UNIX)
-
 
 ### Windows config
 if(MSVC)

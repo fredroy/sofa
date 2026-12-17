@@ -31,7 +31,7 @@ extern void registerLocalMinDistance(sofa::core::ObjectFactory* factory);
 extern void registerMinProximityIntersection(sofa::core::ObjectFactory* factory);
 extern void registerNewProximityIntersection(sofa::core::ObjectFactory* factory);
 
-#if not defined(EMSCRIPTEN)
+#if not defined(__EMSCRIPTEN__)
 extern void registerCCDTightInclusionIntersection(sofa::core::ObjectFactory* factory);
 #endif
 
@@ -63,7 +63,7 @@ void registerObjects(sofa::core::ObjectFactory* factory)
     registerLocalMinDistance(factory);
     registerMinProximityIntersection(factory);
     registerNewProximityIntersection(factory);
-#if not defined(EMSCRIPTEN)
+#if not defined(__EMSCRIPTEN__)
     registerCCDTightInclusionIntersection(factory);
 #endif()
 }
@@ -76,7 +76,7 @@ void init()
         // make sure that this plugin is registered into the PluginManager
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
 
-#if defined(EMSCRIPTEN)
+#if defined(__EMSCRIPTEN__)
         registerObjects(sofa::core::ObjectFactory::getInstance());
 #endif
 

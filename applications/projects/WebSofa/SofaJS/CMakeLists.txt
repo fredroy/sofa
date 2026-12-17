@@ -73,8 +73,8 @@ if(SOFAJS_BUILD_JS_FILE)
     endif()
 
     target_include_directories(${SOFAJS_EXE_TARGET} PUBLIC ${SOFAJS_SRC})
-    target_link_libraries(${SOFAJS_EXE_TARGET} PUBLIC ${SOFAJS_DEPENDENCIES})
-
+    target_link_libraries(${SOFAJS_EXE_TARGET} PUBLIC ${SOFAJS_DEPENDENCIES} tinyxml2::tinyxml2)
+    
     # copy the JS file exposing the public API alongside the produced html file
     configure_file(${CMAKE_CURRENT_SOURCE_DIR}/html/${SOFAJS_JS_API} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/SofaJS_SOFA.js COPYONLY)
 

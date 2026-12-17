@@ -327,10 +327,14 @@ target_link_options(${PROJECT_NAME} PUBLIC "$<${is_c_cxx}:${SOFACONFIG_LINK_OPTI
 sofa_treat_warnings_as_errors(${PROJECT_NAME})
 
 if(DEFINED EMSCRIPTEN)
-    target_compile_options(${PROJECT_NAME} PUBLIC "-flto") # useless ?
-    target_link_options(${PROJECT_NAME} PUBLIC "-flto")
+    target_compile_options(${PROJECT_NAME} PUBLIC "-flto")
 
-    set_target_properties(${PROJECT_NAME}  PROPERTIES LINK_FLAGS "-sMALLOC=mimalloc")
+    # need sFAKE_DYLIBS since emscripten +6
+    target_link_options(${PROJECT_NAME} PUBLIC
+      "-flto"
+      "-sFAKE_DYLIBS"
+      "-sMALLOC=mimalloc"
+    )
 endif()
 
 set_target_properties(${PROJECT_NAME} PROPERTIES FOLDER Sofa.Framework) # IDE folder

@@ -103,7 +103,7 @@ void init()
         // make sure that this plugin is registered into the PluginManager
         sofa::helper::system::PluginManager::getInstance().registerPlugin(MODULE_NAME);
 
-#if defined(EMSCRIPTEN)
+#if defined(__EMSCRIPTEN__)
         registerObjects(sofa::core::ObjectFactory::getInstance());
 #endif
 

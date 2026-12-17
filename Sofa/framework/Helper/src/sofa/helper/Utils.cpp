@@ -39,7 +39,7 @@
 # include <unistd.h>            // for readlink()
 # include <errno.h>
 
-#if not (EMSCRIPTEN)
+#if not (__EMSCRIPTEN__)
 # include <linux/limits.h>      // for PATH_MAX
 # include <cstdlib>
 # include <sys/types.h>
@@ -125,7 +125,7 @@ static std::string computeExecutablePath()
 
 #else  // Linux
 
-#if not defined(EMSCRIPTEN)
+#if not defined(__EMSCRIPTEN__)
     std::vector<char> buffer(PATH_MAX);
     if (readlink("/proc/self/exe", &buffer[0], buffer.size()) == -1) {
         int error = errno;

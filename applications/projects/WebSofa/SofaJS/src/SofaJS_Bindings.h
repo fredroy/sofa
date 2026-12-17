@@ -7,7 +7,7 @@
 #elif defined(UNITY_WIN)
 #define EXPORT_API __declspec(dllexport)
 #elif defined(__GNUC__)
-#if defined(EMSCRIPTEN)
+#if defined(__EMSCRIPTEN__)
 #include <emscripten/emscripten.h>
 #define EXPORT_API extern "C" EMSCRIPTEN_KEEPALIVE __attribute__((visibility("default")))
 #else
