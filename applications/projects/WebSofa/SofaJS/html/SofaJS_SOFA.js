@@ -13,12 +13,30 @@ var SOFA_API = {
         return result;
     },
 
-    load : function () {
+    loadNoResource : function () {
         if(!SOFA_API.sofaIsLoaded)
         {
             const result = Module.ccall("SofaJS_loadInternal", 'number', null, null);
             SOFA_API.sofaIsLoaded = true;
             return result;
+        }
+        else
+        {
+            console.log("A scene was already loaded");
+        }
+        return 0;
+    },
+
+    load : function () {
+        if(!SOFA_API.sofaIsLoaded)
+        {
+            const result = Module.ccall("SofaJS_loadExternal", 'number', null, null);
+            SOFA_API.sofaIsLoaded = true;
+            return result;
+        }
+        else
+        {
+            console.log("A scene was already loaded");
         }
         return 0;
     },
@@ -35,7 +53,7 @@ var SOFA_API = {
 
         for (let i = 0; i < nbMeshes; i++) {
             const meshID = Module.ccall("SofaJS_getMeshID", 'string', ['number'], [i]);
-            console.log("Mesh ID for mesh 0 is " + meshID);
+            console.log("Mesh ID for mesh"+ i + " is " + meshID);
 
             const nbVertices = Module.ccall("SofaJS_getNbVertices", 'number', ['string'], [meshID]);
             console.log("Number of vertices for Mesh "+ i + " ID "+ meshID + " is " + nbVertices);
@@ -58,9 +76,15 @@ var SOFA_API = {
             //Create a vertexData object
             var vertexData = new BABYLON.VertexData();
 
-            //Assign positions and indices to vertexData
-            vertexData.positions = new Float32Array(Module.HEAPF32.buffer, vertexBuffer, vertexSizeByte);
-            vertexData.indices = new Int32Array(Module.HEAP32.buffer, triangleBuffer, triangleSizeByte);
+            const v = vertexBuffer / 4;    // byte address -> element index
+            const t = triangleBuffer / 4;
+
+            // slice() copies the data out of wasm memory
+            vertexData.positions = Module.HEAPF32.slice(v, v + nbVertices * 3);
+            vertexData.indices   = Module.HEAP32.slice(t, t + nbTriangles * 3);
+
+            Module._free(vertexBuffer);
+            Module._free(triangleBuffer);
 
             //Empty array to contain calculated values or normals added
             var normals = [];
@@ -90,17 +114,24 @@ var SOFA_API = {
     updateMeshes : function () {
         // This is only applicable when objects will never be deleted/added during the simulation
         // todo: a complete refresh function (repopulating the mappings, etc)
-        for(var meshID in SOFA_API.mapSofaMeshBabylonMesh) {
-            var babylonMesh = SOFA_API.mapSofaMeshBabylonMesh[meshID];
+        for (const meshID in SOFA_API.mapSofaMeshBabylonMesh) {
+            const babylonMesh = SOFA_API.mapSofaMeshBabylonMesh[meshID];
 
             const nbVertices = Module.ccall("SofaJS_getNbVertices", 'number', ['string'], [meshID]);
+            const nbFloats = nbVertices * 3;
 
-            const vertexSizeByte = nbVertices*3*4;
-            var vertexBuffer = Module._malloc(vertexSizeByte); // float is 4 bytes
-            const verticesRes = Module.ccall("SofaJS_getVertices", 'number', ['string', 'number'], [meshID, vertexBuffer]);
+            const vertexBuffer = Module._malloc(nbFloats * 4); // malloc takes bytes
+            Module.ccall("SofaJS_getVertices", 'number', ['string', 'number'], [meshID, vertexBuffer]);
 
-            var newPositions = new Float32Array(Module.HEAPF32.buffer, vertexBuffer, vertexSizeByte);
+            const start = vertexBuffer / 4; // HEAPF32 is indexed in floats
+            const newPositions = Module.HEAPF32.slice(start, start + nbFloats);
+            Module._free(vertexBuffer);
+
             babylonMesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, newPositions);
+
+            const normals = [];
+            BABYLON.VertexData.ComputeNormals(newPositions, babylonMesh.getIndices(), normals);
+            babylonMesh.updateVerticesData(BABYLON.VertexBuffer.NormalKind, normals);
         }
     }
 }

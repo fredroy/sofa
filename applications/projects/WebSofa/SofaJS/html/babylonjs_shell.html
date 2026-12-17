@@ -123,6 +123,8 @@
                 byId("button_testapi").disabled = false;
                 byId("button_loadNoResource").disabled = false;
                 byId("button_load").disabled = false;
+                byId("button_startsofa").disabled = true;
+                byId("button_stopsofa").disabled = true;
             }
         };
         Module.setStatus("Downloading...");
@@ -143,7 +145,7 @@
                 byId("button_loadNoResource").disabled = true;
                 byId("button_load").disabled = true;
                 byId("button_startsofa").disabled = false;
-                byId("button_stopsofa").disabled = false;
+                byId("button_stopsofa").disabled = true;
             }
         });
         byId("button_load").addEventListener("click", () => {
@@ -154,11 +156,19 @@
                 byId("button_loadNoResource").disabled = true;
                 byId("button_load").disabled = true;
                 byId("button_startsofa").disabled = false;
-                byId("button_stopsofa").disabled = false;
+                byId("button_stopsofa").disabled = true;
             }
         });
-        byId("button_startsofa").addEventListener("click", () => { animateSofa = true; });
-        byId("button_stopsofa").addEventListener("click", () => { animateSofa = false; });
+        byId("button_startsofa").addEventListener("click", () => {
+                byId("button_startsofa").disabled = true;
+                byId("button_stopsofa").disabled = false;
+                animateSofa = true; 
+            });
+        byId("button_stopsofa").addEventListener("click", () => { 
+            byId("button_startsofa").disabled = false;
+            byId("button_stopsofa").disabled = true;
+            animateSofa = false; 
+        });
     </script>
 
     {{{ SCRIPT }}}

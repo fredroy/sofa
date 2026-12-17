@@ -26,53 +26,20 @@ set(SOURCE_FILES
     ${SOFAJS_SRC}/scenes/ExternalXMLScene.cpp
 )
 
-set(HTML_FILE
-    ${CMAKE_CURRENT_SOURCE_DIR}/html/babylonjs_shell.html
-)
-
-# For Tetra scene
-#set(SOFAJS_DEPENDENCIES
-#    # Sofa.Simulation.Graph  # already by everybody
-#    Sofa.Component.ODESolver.Backward
-#    Sofa.Component.LinearSolver.Direct
-#    Sofa.Component.StateContainer
-#    Sofa.Component.SolidMechanics.FEM.Elastic
-#    Sofa.Component.Engine.Select Sofa.Component.Constraint.Projective
-#    Sofa.Component.Topology.Mapping
-#    Sofa.Component.Mass
-#    Sofa.Component.Mapping.Linear
-#    # Sofa.Component.Topology.Container.Grid ## already By Sofa.Component.Topology.Container.Dynamic
-#    Sofa.Component.Topology.Container.Dynamic ## By already Sofa.Component.Topology.Mapping
-#    SofaPhysicsAPI
-#)
-
-# For caduceus
 set(SOFAJS_DEPENDENCIES
-    # Sofa.Simulation.Graph  # already by everybody
-    # Sofa.Component.AnimationLoop
-    # Sofa.Component.Collision.Geometry
-    # Sofa.Component.Collision.Detection.Algorithm
-    # Sofa.Component.Collision.Detection.Intersection
-    # Sofa.Component.Collision.Response.Contact
-    # Sofa.Component.Constraint.Lagrangian.Correction
-    # Sofa.Component.Constraint.Lagrangian.Solver
-    # Sofa.Component.IO.Mesh
-    # Sofa.Component.LinearSolver.Iterative
-    # Sofa.Component.Mapping.Linear
-    # Sofa.Component.Mass
-    # Sofa.Component.ODESolver.Backward
-    # Sofa.Component.StateContainer
-    # Sofa.Component.SolidMechanics.FEM.Elastic
-    # Sofa.Component.Topology.Container.Grid
-    # Sofa.Component.Topology.Container.Constant
     SofaPhysicsAPI
 )
 
+set(HTML_SHELL_FILE
+    ${CMAKE_CURRENT_SOURCE_DIR}/html/babylonjs_shell.html
+)
+
+set(SOFAJS_JS_API SofaJS_SOFA.js)
 
 set(SOFAJS_LIB_TARGET ${PROJECT_NAME})
 set(SOFAJS_DUMMY_TARGET ${PROJECT_NAME}_dummy)
 set(SOFAJS_EXE_TARGET ${PROJECT_NAME})
-set(SOFAJS_ASSET_DIR ${CMAKE_BINARY_DIR}/data)
+set(SOFAJS_ASSET_DIR ${CMAKE_CURRENT_SOURCE_DIR}/data)
 
 # Either build a static library (.a) for Unity
 # or generate a js/html to be executable by nodejs
@@ -84,7 +51,7 @@ if(SOFAJS_BUILD_JS_FILE)
     list(APPEND SOURCE_FILES
         ${SOFAJS_SRC}/Main.cpp
     )
-    add_executable(${SOFAJS_EXE_TARGET} ${SOURCE_FILES} ${HEADER_FILES} ${HTML_FILES})
+    add_executable(${SOFAJS_EXE_TARGET} ${SOURCE_FILES} ${HEADER_FILES})
 
     if(DEFINED EMSCRIPTEN)
         # assets need to be at the root of the **build** dir
@@ -93,7 +60,7 @@ if(SOFAJS_BUILD_JS_FILE)
             -s ALLOW_MEMORY_GROWTH=1 -s WASM=1 \
             -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPF32,HEAP32,FS \
             -sEXPORTED_FUNCTIONS=_free,_malloc \
-            --shell-file ${HTML_FILE} \
+            --shell-file ${HTML_SHELL_FILE} \
             -s MINIFY_HTML=0 \
             --preload-file ${SOFAJS_ASSET_DIR}@/data \
             ")
@@ -107,6 +74,9 @@ if(SOFAJS_BUILD_JS_FILE)
 
     target_include_directories(${SOFAJS_EXE_TARGET} PUBLIC ${SOFAJS_SRC})
     target_link_libraries(${SOFAJS_EXE_TARGET} PUBLIC ${SOFAJS_DEPENDENCIES})
+
+    # copy the JS file exposing the public API alongside the produced html file
+    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/html/${SOFAJS_JS_API} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/SofaJS_SOFA.js COPYONLY)
 
 ### Static library
 else()
