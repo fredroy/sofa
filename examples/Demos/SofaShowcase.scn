@@ -1,14 +1,16 @@
 <?xml version="1.0"?>
 <!--
-    A showcase of SOFA: four small experiments on one stage, simulated together and interacting
-    through frictional contacts, which a single constraint solver resolves as Lagrange multipliers.
+    A showcase of SOFA: four small experiments on one stage, simulated together.
 
-    - A cloth (triangular FEM membrane with bending springs) falls on a sphere and drapes over it.
-    - An armadillo (corotational tetrahedral FEM) drops on a springboard (a cantilever of beam
-      elements). The armadillo has three representations: a tetrahedral volume for the mechanics,
-      a coarse surface for the contacts and a fine surface for the eye, both mapped on the volume.
+    - A cloth (triangular FEM membrane with bending springs) falls on a ball and drapes over it.
+    - An armadillo (corotational tetrahedral FEM) lands on a springboard (a cantilever of beam
+      elements) and dives off it. The armadillo has three representations: a tetrahedral volume for
+      the mechanics, points on its surface for the contacts and a fine surface for the eye.
     - A wrecking ball swings on a chain, a cable of beam elements carrying one link mesh per node.
     - The ball starts a chain reaction of dominoes, rigid bodies sharing one mechanical object.
+
+    The ball pushes the cloth with a penalty force. Everything else interacts through frictional
+    contacts, which a single constraint solver resolves as Lagrange multipliers.
 
     Units: meters, kilograms, seconds.
 -->
@@ -20,21 +22,24 @@
         <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry"/> <!-- Needed to use components [PointCollisionModel SphereCollisionModel TriangleCollisionModel] -->
         <RequiredPlugin pluginName="Sofa.Component.Collision.Response.Contact"/> <!-- Needed to use components [CollisionResponse] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Correction"/> <!-- Needed to use components [LinearSolverConstraintCorrection UncoupledConstraintCorrection] -->
-        <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [UnbuiltGaussSeidelConstraintSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [BlockGaussSeidelConstraintSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint PartialFixedProjectiveConstraint] -->
-        <RequiredPlugin pluginName="Sofa.Component.Engine.Generate"/> <!-- Needed to use components [GenerateRigidMass] -->
+        <RequiredPlugin pluginName="Sofa.Component.Engine.Generate"/> <!-- Needed to use components [GenerateRigidMass MergePoints] -->
+        <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI MeshSampler] -->
         <RequiredPlugin pluginName="Sofa.Component.IO.Mesh"/> <!-- Needed to use components [GridMeshCreator MeshOBJLoader MeshVTKLoader] -->
         <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
-        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Direct"/> <!-- Needed to use components [BTDLinearSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Direct"/> <!-- Needed to use components [BTDLinearSolver SparseLDLSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/> <!-- Needed to use components [CGLinearSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear"/> <!-- Needed to use components [BarycentricMapping BeamLinearMapping IdentityMapping] -->
         <RequiredPlugin pluginName="Sofa.Component.Mapping.NonLinear"/> <!-- Needed to use components [RigidMapping] -->
         <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [DiagonalMass MeshMatrixMass UniformMass] -->
-        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [BeamFEMForceField TetrahedronFEMForceField TriangularFEMForceFieldOptim] -->
-        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [TriangularBendingSprings] -->
+        <RequiredPlugin pluginName="Sofa.Component.MechanicalLoad"/> <!-- Needed to use components [SphereForceField] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [BeamFEMForceField FastTetrahedralCorotationalForceField TriangularFEMForceFieldOptim] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [FastTriangularBendingSprings] -->
         <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
         <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant"/> <!-- Needed to use components [CubeTopology MeshTopology] -->
         <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [TetrahedronSetTopologyContainer TriangleSetTopologyContainer] -->
+        <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid"/> <!-- Needed to use components [RegularGridTopology] -->
         <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
         <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D"/> <!-- Needed to use components [OglModel] -->
         <RequiredPlugin pluginName="Sofa.GL.Component.Shader"/> <!-- Needed to use components [DirectionalLight LightManager] -->
@@ -47,50 +52,56 @@
     <DirectionalLight name="fillLight" direction="0.9 0.5 -0.2" color="0.3 0.3 0.33 1"/>
 
     <!-- Each step integrates every object without its contacts (free motion, the independent objects
-         in parallel), detects collisions, solves the contact forces as Lagrange multipliers with a
-         Gauss-Seidel that never assembles the whole constraint matrix, then corrects the motion. -->
+         in parallel), detects collisions, assembles how much each contact force moves the bodies (their
+         compliance, which the constraint corrections give), solves the contact forces as Lagrange
+         multipliers with a Gauss-Seidel, then corrects the motion. -->
     <FreeMotionAnimationLoop parallelODESolving="true" parallelCollisionDetectionAndFreeMotion="true"/>
-    <UnbuiltGaussSeidelConstraintSolver maxIterations="1000" tolerance="1e-4"/>
+    <BlockGaussSeidelConstraintSolver maxIterations="100" tolerance="1e-6"/>
     <CollisionPipeline/>
     <BruteForceBroadPhase/>
     <BVHNarrowPhase/>
-    <MinProximityIntersection alarmDistance="0.02" contactDistance="0.002"/>
+    <MinProximityIntersection alarmDistance="0.01" contactDistance="0.002"/>
     <CollisionResponse response="FrictionContactConstraint" responseParams="mu=0.5"/>
 
-    <!-- The floor: two large triangles for the contacts, a wider plane for the eye. -->
+    <!-- The floor: two large triangles for the contacts, a wider plane for the eye. The triangles lie 5 cm
+         under the visible floor, with a contact distance 5 cm larger: things still rest on the visible floor,
+         and one that hits it too fast to be detected is pushed back up instead of being caught underneath. -->
     <Node name="Floor">
-        <MeshTopology name="topology" position="-3 0 -3  3 0 -3  3 0 3  -3 0 3" triangles="0 2 1  0 3 2"/>
+        <MeshTopology name="topology" position="-3 -0.05 -3  3 -0.05 -3  3 -0.05 3  -3 -0.05 3" triangles="0 2 1  0 3 2"/>
         <MechanicalObject name="dofs"/>
-        <TriangleCollisionModel name="floor" moving="false" simulated="false"/>
+        <TriangleCollisionModel name="floor" moving="false" simulated="false" contactDistance="0.05"/>
         <Node name="Visual">
             <MeshOBJLoader name="loader" filename="mesh/floorFlat.obj" scale3d="0.25 1 0.25"/>
             <OglModel name="visual" src="@loader" color="0.82 0.82 0.84 1"/>
         </Node>
     </Node>
 
-    <!-- A cloth falling on a sphere. The sphere is a single collision primitive; the cloth is a grid of
-         triangles with a membrane FEM and bending springs, whose nodes collide with the sphere and the floor. -->
-    <Node name="Sphere">
-        <MechanicalObject name="center" template="Vec3" position="-0.7 0.11 -0.02"/>
-        <SphereCollisionModel name="sphere" radius="0.11" moving="false" simulated="false"/>
-        <Node name="Visual">
-            <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.1084 0.1084 0.1084" translation="-0.7 0.11 -0.02"/>
+    <!-- A cloth falling on a ball held by a stand: a grid of triangles with a membrane FEM and linear bending
+         springs, whose stiffness stays positive in the sharpest folds. A force field pushes the nodes out of
+         the ball. It has no friction, so the middle of the cloth only moves vertically, which keeps it from
+         sliding off. -->
+    <Node name="Stand">
+        <Node name="Ball">
+            <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.105 0.105 0.105" translation="-0.7 0.2 -0.02"/>
             <OglModel name="visual" src="@loader" color="0.95 0.95 0.95 1"/>
+        </Node>
+        <Node name="Post">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.02 0.012" translation="-0.7 0 -0.02"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
     </Node>
     <Node name="Cloth">
-        <EulerImplicitIntegrationScheme rayleighStiffness="0.05" rayleighMass="0.1"/>
-        <CGLinearSolver iterations="40" tolerance="1e-9" threshold="1e-9"/>
-        <GridMeshCreator name="grid" resolution="33 33" trianglePattern="1" scale3d="0.44 0.44 1" rotation="-90 0 0" translation="-0.92 0.3 0.2"/>
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.01" rayleighMass="1"/>
+        <CGLinearSolver iterations="100" tolerance="1e-6" threshold="1e-12"/>
+        <GridMeshCreator name="grid" resolution="33 33" trianglePattern="1" scale3d="0.44 0.44 1" rotation="-90 0 0" translation="-0.92 0.345 0.2"/>
         <TriangleSetTopologyContainer name="topology" src="@grid"/>
         <MechanicalObject name="dofs" src="@grid"/>
         <UniformMass totalMass="0.12"/>
-        <TriangularFEMForceFieldOptim youngModulus="3000" poissonRatio="0.3"/>
-        <TriangularBendingSprings stiffness="1" damping="0"/>
-        <!-- Uncoupled compliance: a tenth of the time step over the mass of a node (the full value lets the
-             contacts on the floor push the cloth around). -->
-        <UncoupledConstraintCorrection defaultCompliance="9.075"/>
-        <PointCollisionModel name="clothNodes"/>
+        <TriangularFEMForceFieldOptim youngModulus="300" poissonRatio="0.3"/>
+        <FastTriangularBendingSprings bendingStiffness="7e-4"/>
+        <SphereForceField center="-0.7 0.2 -0.02" radius="0.114" stiffness="20" damping="0"/>
+        <PartialFixedProjectiveConstraint indices="510 511 512  543 544 545  576 577 578" fixedDirections="1 0 1"/>
+        <UncoupledConstraintCorrection defaultCompliance="90.75"/> <!-- the time step over the mass of a node -->
         <Node name="Visual">
             <OglModel name="visual" position="@../grid.position" triangles="@../grid.triangles" color="0.10 0.50 0.62 1"/>
             <IdentityMapping input="@../dofs" output="@visual"/>
@@ -99,20 +110,26 @@
 
     <!-- A springboard: a cantilever of beam elements along x, clamped at its first node. Its block-tridiagonal
          solver gives the exact compliance of the board to the contacts. Its surface, a subdivided box, follows
-         the beam through a beam mapping. -->
+         the beam through a beam mapping. The contacts use a strip 3 cm under its top face, with a contact
+         distance 3 cm larger, for the same reason as the floor. -->
     <Node name="Springboard">
         <EulerImplicitIntegrationScheme rayleighStiffness="0.01" rayleighMass="0"/>
         <BTDLinearSolver template="BTDMatrix6d"/>
-        <MechanicalObject name="frames" template="Rigid3" position="-0.33 0.2 0  0 0 0 1  -0.28 0.2 0  0 0 0 1  -0.23 0.2 0  0 0 0 1  -0.18 0.2 0  0 0 0 1  -0.13 0.2 0  0 0 0 1  -0.08 0.2 0  0 0 0 1  -0.03 0.2 0  0 0 0 1  0.02 0.2 0  0 0 0 1  0.07 0.2 0  0 0 0 1"/>
+        <MechanicalObject name="frames" template="Rigid3" position="-0.37 0.2 0  0 0 0 1  -0.32 0.2 0  0 0 0 1  -0.27 0.2 0  0 0 0 1  -0.22 0.2 0  0 0 0 1  -0.17 0.2 0  0 0 0 1  -0.12 0.2 0  0 0 0 1  -0.07 0.2 0  0 0 0 1  -0.02 0.2 0  0 0 0 1  0.03 0.2 0  0 0 0 1"/>
         <MeshTopology name="beam" lines="0 1  1 2  2 3  3 4  4 5  5 6  6 7  7 8"/>
         <UniformMass vertexMass="0.0556 1e-4  1.2e-3 0 0  0 1.2e-3 0  0 0 1.2e-3"/>
         <FixedProjectiveConstraint indices="0"/>
         <BeamFEMForceField radius="0.0144" youngModulus="1e8" poissonRatio="0.3"/>
         <LinearSolverConstraintCorrection/>
-        <Node name="Surface">
-            <CubeTopology name="box" nx="17" ny="2" nz="2" splitNormals="true" min="-0.33 0.192 -0.09" max="0.07 0.208 0.09"/>
+        <Node name="ContactSurface">
+            <RegularGridTopology name="strip" nx="17" ny="1" nz="2" min="-0.37 0.178 -0.09" max="0.03 0.178 0.09"/>
             <MechanicalObject name="points"/>
-            <TriangleCollisionModel name="board"/>
+            <TriangleCollisionModel name="board" contactDistance="0.03"/>
+            <BeamLinearMapping input="@../frames" output="@points" localCoord="false"/>
+        </Node>
+        <Node name="Surface">
+            <CubeTopology name="box" nx="17" ny="2" nz="2" splitNormals="true" min="-0.37 0.192 -0.09" max="0.03 0.208 0.09"/>
+            <MechanicalObject name="points"/>
             <BeamLinearMapping input="@../frames" output="@points" localCoord="false"/>
             <Node name="Visual">
                 <OglModel name="visual" position="@../box.position" quads="@../box.quads" color="0.92 0.91 0.88 1"/>
@@ -121,31 +138,35 @@
         </Node>
     </Node>
     <Node name="Pedestal">
-        <MeshOBJLoader name="loader" filename="mesh/cube.obj" handleSeams="true" scale3d="0.05 0.096 0.08" translation="-0.31 0.096 0"/>
+        <MeshOBJLoader name="loader" filename="mesh/cube.obj" handleSeams="true" scale3d="0.05 0.096 0.08" translation="-0.35 0.096 0"/>
         <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
     </Node>
 
-    <!-- The armadillo: the same transform places its three meshes, and the mappings carry the collision
-         and visual surfaces along with the tetrahedral volume. -->
+    <!-- The armadillo, facing the free end of the springboard. The same transform places its three meshes, and
+         the mappings carry the contact points and the visual surface along with the tetrahedral volume. A
+         direct solver factorizes its matrix; the constraint correction reuses the factorization, so that a
+         contact on a foot moves the whole body. The contacts use points sampled all over the body, and every
+         point of the soles, on which it lands. -->
     <Node name="Armadillo">
-        <EulerImplicitIntegrationScheme rayleighStiffness="0.02" rayleighMass="0.05"/>
-        <CGLinearSolver iterations="25" tolerance="1e-7" threshold="1e-7"/>
-        <MeshVTKLoader name="loader" filename="mesh/Armadillo_Tetra_4406.vtu" scale3d="0.012 0.012 0.012" translation="-0.06 0.423 0"/>
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.01" rayleighMass="0.05"/>
+        <SparseLDLSolver template="CompressedRowSparseMatrixMat3x3" parallelInverseProduct="true"/>
+        <MeshVTKLoader name="loader" filename="mesh/Armadillo_Tetra_4406.vtu" scale3d="0.012 0.012 0.012" rotation="0 -90 0" translation="-0.01 0.423 0"/>
         <TetrahedronSetTopologyContainer name="topology" src="@loader"/>
         <MechanicalObject name="dofs" src="@loader"/>
-        <MeshMatrixMass totalMass="0.6"/>
-        <TetrahedronFEMForceField youngModulus="40000" poissonRatio="0.42" method="large"/>
-        <!-- Uncoupled compliance: the time step over the mass of a node. -->
-        <UncoupledConstraintCorrection defaultCompliance="24.1"/>
+        <MeshMatrixMass totalMass="0.6" lumping="true"/>
+        <FastTetrahedralCorotationalForceField youngModulus="1e5" poissonRatio="0.42"/>
+        <LinearSolverConstraintCorrection/>
         <Node name="Collision">
-            <MeshOBJLoader name="loader" filename="mesh/Armadillo_verysimplified.obj" scale3d="0.012 0.012 0.012" translation="-0.06 0.423 0"/>
-            <MeshTopology src="@loader"/>
-            <MechanicalObject name="points" src="@loader"/>
-            <PointCollisionModel name="armadilloSurface"/>
+            <MeshOBJLoader name="loader" filename="mesh/Armadillo_verysimplified.obj" scale3d="0.012 0.012 0.012" rotation="0 -90 0" translation="-0.01 0.423 0"/>
+            <MeshSampler name="sampler" position="@loader.position" number="150"/>
+            <BoxROI name="soles" position="@loader.position" box="-0.1 0.35 -0.1  0.1 0.366 0.1"/>
+            <MergePoints name="contacts" position1="@sampler.outputPosition" position2="@soles.pointsInROI"/>
+            <MechanicalObject name="points" position="@contacts.points"/>
+            <PointCollisionModel name="armadilloSurface" contactDistance="0.004"/>
             <BarycentricMapping input="@../dofs" output="@points"/>
         </Node>
         <Node name="Visual">
-            <MeshOBJLoader name="loader" filename="mesh/Armadillo_simplified.obj" scale3d="0.012 0.012 0.012" translation="-0.06 0.423 0"/>
+            <MeshOBJLoader name="loader" filename="mesh/Armadillo_simplified.obj" scale3d="0.012 0.012 0.012" rotation="0 -90 0" translation="-0.01 0.423 0"/>
             <OglModel name="visual" src="@loader" color="0.95 0.62 0.18 1"/>
             <BarycentricMapping input="@../dofs" output="@visual"/>
         </Node>
@@ -153,26 +174,25 @@
 
     <!-- A wrecking ball on a chain, swinging from a gantry. The chain is a cable of beam elements with one
          node per link, plus a hook pinned in place (free to turn) and the ball. Each link is a torus mesh
-         carried by its node; the ball collides as a sphere. Only the ball touches anything, so its uncoupled
-         compliance is enough for the contacts. -->
+         carried by its node; the ball collides as a sphere. -->
     <MeshOBJLoader name="linkMeshA" filename="mesh/torus.obj" scale3d="0.016 0.016 0.016"/>
     <MeshOBJLoader name="linkMeshB" filename="mesh/torus.obj" scale3d="0.016 0.016 0.016" rotation="90 0 0"/>
     <Node name="WreckingBall">
         <EulerImplicitIntegrationScheme rayleighStiffness="0.02" rayleighMass="0"/>
         <BTDLinearSolver template="BTDMatrix6d"/>
         <MechanicalObject name="frames" template="Rigid3" position="
-            0.5 0.68 0  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.6721 -0.0216  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.6564 -0.0647  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.6407 -0.1079  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.625 -0.151  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.6093 -0.1942  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.5936 -0.2373  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.5779 -0.2805  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.5622 -0.3236  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.5465 -0.3668  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.5308 -0.4099  0.40558 0.40558 -0.57923 0.57923
-            0.5 0.4949 -0.5086  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.68 0  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.6721 -0.0216  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.6564 -0.0647  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.6407 -0.1079  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.625 -0.151  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.6093 -0.1942  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.5936 -0.2373  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.5779 -0.2805  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.5622 -0.3236  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.5465 -0.3668  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.5308 -0.4099  0.40558 0.40558 -0.57923 0.57923
+            0.7 0.4949 -0.5086  0.40558 0.40558 -0.57923 0.57923
         "/>
         <MeshTopology name="cable" lines="0 1  1 2  2 3  3 4  4 5  5 6  6 7  7 8  8 9  9 10  10 11"/>
         <DiagonalMass template="Rigid3,Rigid3" mstate="@frames" topology="@cable" geometryState="@frames" vertexMass="
@@ -183,8 +203,7 @@
         "/>
         <PartialFixedProjectiveConstraint indices="0" fixedDirections="1 1 1 0 0 0"/>
         <BeamFEMForceField radius="0.004" youngModulus="2e8" poissonRatio="0.3"/>
-        <!-- Compliance of the ball: the time step over its mass, then over its inertia. -->
-        <UncoupledConstraintCorrection compliance="0.003333 1.7007 0 0 1.7007 0 1.7007"/>
+        <LinearSolverConstraintCorrection/>
         <Node name="Link1"> <OglModel name="visual" src="@../../linkMeshA" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="1" globalToLocalCoords="false"/> </Node>
         <Node name="Link2"> <OglModel name="visual" src="@../../linkMeshB" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="2" globalToLocalCoords="false"/> </Node>
         <Node name="Link3"> <OglModel name="visual" src="@../../linkMeshA" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="3" globalToLocalCoords="false"/> </Node>
@@ -208,15 +227,15 @@
     </Node>
     <Node name="Gantry">
         <Node name="PostLeft">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.28 0 0"/>
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.48 0 0"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
         <Node name="PostRight">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.72 0 0"/>
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.92 0 0"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
         <Node name="Bar">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.047 0.012" rotation="0 0 90" translation="0.735 0.69 0"/>
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.047 0.012" rotation="0 0 90" translation="0.935 0.69 0"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
     </Node>
@@ -231,20 +250,20 @@
         <EulerImplicitIntegrationScheme rayleighStiffness="0" rayleighMass="0"/>
         <CGLinearSolver iterations="25" tolerance="1e-12" threshold="1e-12"/>
         <MechanicalObject name="frames" template="Rigid3" position="
-            0.5 0.0605 0.105  0 0 0 1
-            0.5 0.0605 0.163  0 0 0 1
-            0.5 0.0605 0.221  0 0 0 1
-            0.4942 0.0605 0.2795  0 -0.09802 0 0.99518
-            0.4772 0.0605 0.3358  0 -0.19509 0 0.98079
-            0.4494 0.0605 0.3877  0 -0.29028 0 0.95694
-            0.4121 0.0605 0.4331  0 -0.38268 0 0.92388
-            0.3667 0.0605 0.4704  0 -0.4714 0 0.88192
-            0.3148 0.0605 0.4982  0 -0.55557 0 0.83147
-            0.2585 0.0605 0.5152  0 -0.63439 0 0.77301
-            0.2 0.0605 0.521  0 -0.70711 0 0.70711
-            0.142 0.0605 0.521  0 -0.70711 0 0.70711
-            0.084 0.0605 0.521  0 -0.70711 0 0.70711
-            0.026 0.0605 0.521  0 -0.70711 0 0.70711
+            0.7 0.0605 0.105  0 0 0 1
+            0.7 0.0605 0.163  0 0 0 1
+            0.7 0.0605 0.221  0 0 0 1
+            0.6942 0.0605 0.2795  0 -0.09802 0 0.99518
+            0.6772 0.0605 0.3358  0 -0.19509 0 0.98079
+            0.6494 0.0605 0.3877  0 -0.29028 0 0.95694
+            0.6121 0.0605 0.4331  0 -0.38268 0 0.92388
+            0.5667 0.0605 0.4704  0 -0.4714 0 0.88192
+            0.5148 0.0605 0.4982  0 -0.55557 0 0.83147
+            0.4585 0.0605 0.5152  0 -0.63439 0 0.77301
+            0.4 0.0605 0.521  0 -0.70711 0 0.70711
+            0.342 0.0605 0.521  0 -0.70711 0 0.70711
+            0.284 0.0605 0.521  0 -0.70711 0 0.70711
+            0.226 0.0605 0.521  0 -0.70711 0 0.70711
         "/>
         <UniformMass vertexMass="@dominoMass.rigidMass"/>
         <UncoupledConstraintCorrection/>
