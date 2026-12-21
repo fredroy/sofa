@@ -1,0 +1,308 @@
+<?xml version="1.0"?>
+<!--
+    A showcase of SOFA: four small experiments on one stage, simulated together and interacting
+    through frictional contacts, which a single constraint solver resolves as Lagrange multipliers.
+
+    - A cloth (triangular FEM membrane with bending springs) falls on a sphere and drapes over it.
+    - An armadillo (corotational tetrahedral FEM) drops on a springboard (a cantilever of beam
+      elements). The armadillo has three representations: a tetrahedral volume for the mechanics,
+      a coarse surface for the contacts and a fine surface for the eye, both mapped on the volume.
+    - A wrecking ball swings on a chain, a cable of beam elements carrying one link mesh per node.
+    - The ball starts a chain reaction of dominoes, rigid bodies sharing one mechanical object.
+
+    Units: meters, kilograms, seconds.
+-->
+<Node name="root" gravity="0 -9.81 0" dt="0.01">
+    <Node name="RequiredPlugins">
+        <RequiredPlugin pluginName="Sofa.Component.AnimationLoop"/> <!-- Needed to use components [FreeMotionAnimationLoop] -->
+        <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Algorithm"/> <!-- Needed to use components [BVHNarrowPhase BruteForceBroadPhase CollisionPipeline] -->
+        <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection"/> <!-- Needed to use components [MinProximityIntersection] -->
+        <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry"/> <!-- Needed to use components [PointCollisionModel SphereCollisionModel TriangleCollisionModel] -->
+        <RequiredPlugin pluginName="Sofa.Component.Collision.Response.Contact"/> <!-- Needed to use components [CollisionResponse] -->
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Correction"/> <!-- Needed to use components [LinearSolverConstraintCorrection UncoupledConstraintCorrection] -->
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [UnbuiltGaussSeidelConstraintSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint PartialFixedProjectiveConstraint] -->
+        <RequiredPlugin pluginName="Sofa.Component.Engine.Generate"/> <!-- Needed to use components [GenerateRigidMass] -->
+        <RequiredPlugin pluginName="Sofa.Component.IO.Mesh"/> <!-- Needed to use components [GridMeshCreator MeshOBJLoader MeshVTKLoader] -->
+        <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
+        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Direct"/> <!-- Needed to use components [BTDLinearSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/> <!-- Needed to use components [CGLinearSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear"/> <!-- Needed to use components [BarycentricMapping BeamLinearMapping IdentityMapping] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mapping.NonLinear"/> <!-- Needed to use components [RigidMapping] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [DiagonalMass MeshMatrixMass UniformMass] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [BeamFEMForceField TetrahedronFEMForceField TriangularFEMForceFieldOptim] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [TriangularBendingSprings] -->
+        <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
+        <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant"/> <!-- Needed to use components [CubeTopology MeshTopology] -->
+        <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [TetrahedronSetTopologyContainer TriangleSetTopologyContainer] -->
+        <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
+        <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D"/> <!-- Needed to use components [OglModel] -->
+        <RequiredPlugin pluginName="Sofa.GL.Component.Shader"/> <!-- Needed to use components [DirectionalLight LightManager] -->
+    </Node>
+
+    <VisualStyle displayFlags="showVisual"/>
+    <!-- Lights of the OpenGL renderer; a direction points toward its light. -->
+    <LightManager ambient="0.22 0.22 0.24 1"/>
+    <DirectionalLight name="keyLight" direction="-0.4 1 0.8" color="0.8 0.8 0.8 1"/>
+    <DirectionalLight name="fillLight" direction="0.9 0.5 -0.2" color="0.3 0.3 0.33 1"/>
+
+    <!-- Each step integrates every object without its contacts (free motion, the independent objects
+         in parallel), detects collisions, solves the contact forces as Lagrange multipliers with a
+         Gauss-Seidel that never assembles the whole constraint matrix, then corrects the motion. -->
+    <FreeMotionAnimationLoop parallelODESolving="true" parallelCollisionDetectionAndFreeMotion="true"/>
+    <UnbuiltGaussSeidelConstraintSolver maxIterations="1000" tolerance="1e-4"/>
+    <CollisionPipeline/>
+    <BruteForceBroadPhase/>
+    <BVHNarrowPhase/>
+    <MinProximityIntersection alarmDistance="0.02" contactDistance="0.002"/>
+    <CollisionResponse response="FrictionContactConstraint" responseParams="mu=0.5"/>
+
+    <!-- The floor: two large triangles for the contacts, a wider plane for the eye. -->
+    <Node name="Floor">
+        <MeshTopology name="topology" position="-3 0 -3  3 0 -3  3 0 3  -3 0 3" triangles="0 2 1  0 3 2"/>
+        <MechanicalObject name="dofs"/>
+        <TriangleCollisionModel name="floor" moving="false" simulated="false"/>
+        <Node name="Visual">
+            <MeshOBJLoader name="loader" filename="mesh/floorFlat.obj" scale3d="0.25 1 0.25"/>
+            <OglModel name="visual" src="@loader" color="0.82 0.82 0.84 1"/>
+        </Node>
+    </Node>
+
+    <!-- A cloth falling on a sphere. The sphere is a single collision primitive; the cloth is a grid of
+         triangles with a membrane FEM and bending springs, whose nodes collide with the sphere and the floor. -->
+    <Node name="Sphere">
+        <MechanicalObject name="center" template="Vec3" position="-0.7 0.11 -0.02"/>
+        <SphereCollisionModel name="sphere" radius="0.11" moving="false" simulated="false"/>
+        <Node name="Visual">
+            <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.1084 0.1084 0.1084" translation="-0.7 0.11 -0.02"/>
+            <OglModel name="visual" src="@loader" color="0.95 0.95 0.95 1"/>
+        </Node>
+    </Node>
+    <Node name="Cloth">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.05" rayleighMass="0.1"/>
+        <CGLinearSolver iterations="40" tolerance="1e-9" threshold="1e-9"/>
+        <GridMeshCreator name="grid" resolution="33 33" trianglePattern="1" scale3d="0.44 0.44 1" rotation="-90 0 0" translation="-0.92 0.3 0.2"/>
+        <TriangleSetTopologyContainer name="topology" src="@grid"/>
+        <MechanicalObject name="dofs" src="@grid"/>
+        <UniformMass totalMass="0.12"/>
+        <TriangularFEMForceFieldOptim youngModulus="3000" poissonRatio="0.3"/>
+        <TriangularBendingSprings stiffness="1" damping="0"/>
+        <!-- Uncoupled compliance: a tenth of the time step over the mass of a node (the full value lets the
+             contacts on the floor push the cloth around). -->
+        <UncoupledConstraintCorrection defaultCompliance="9.075"/>
+        <PointCollisionModel name="clothNodes"/>
+        <Node name="Visual">
+            <OglModel name="visual" position="@../grid.position" triangles="@../grid.triangles" color="0.10 0.50 0.62 1"/>
+            <IdentityMapping input="@../dofs" output="@visual"/>
+        </Node>
+    </Node>
+
+    <!-- A springboard: a cantilever of beam elements along x, clamped at its first node. Its block-tridiagonal
+         solver gives the exact compliance of the board to the contacts. Its surface, a subdivided box, follows
+         the beam through a beam mapping. -->
+    <Node name="Springboard">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.01" rayleighMass="0"/>
+        <BTDLinearSolver template="BTDMatrix6d"/>
+        <MechanicalObject name="frames" template="Rigid3" position="-0.33 0.2 0  0 0 0 1  -0.28 0.2 0  0 0 0 1  -0.23 0.2 0  0 0 0 1  -0.18 0.2 0  0 0 0 1  -0.13 0.2 0  0 0 0 1  -0.08 0.2 0  0 0 0 1  -0.03 0.2 0  0 0 0 1  0.02 0.2 0  0 0 0 1  0.07 0.2 0  0 0 0 1"/>
+        <MeshTopology name="beam" lines="0 1  1 2  2 3  3 4  4 5  5 6  6 7  7 8"/>
+        <UniformMass vertexMass="0.0556 1e-4  1.2e-3 0 0  0 1.2e-3 0  0 0 1.2e-3"/>
+        <FixedProjectiveConstraint indices="0"/>
+        <BeamFEMForceField radius="0.0144" youngModulus="1e8" poissonRatio="0.3"/>
+        <LinearSolverConstraintCorrection/>
+        <Node name="Surface">
+            <CubeTopology name="box" nx="17" ny="2" nz="2" splitNormals="true" min="-0.33 0.192 -0.09" max="0.07 0.208 0.09"/>
+            <MechanicalObject name="points"/>
+            <TriangleCollisionModel name="board"/>
+            <BeamLinearMapping input="@../frames" output="@points" localCoord="false"/>
+            <Node name="Visual">
+                <OglModel name="visual" position="@../box.position" quads="@../box.quads" color="0.92 0.91 0.88 1"/>
+                <IdentityMapping input="@../points" output="@visual"/>
+            </Node>
+        </Node>
+    </Node>
+    <Node name="Pedestal">
+        <MeshOBJLoader name="loader" filename="mesh/cube.obj" handleSeams="true" scale3d="0.05 0.096 0.08" translation="-0.31 0.096 0"/>
+        <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+    </Node>
+
+    <!-- The armadillo: the same transform places its three meshes, and the mappings carry the collision
+         and visual surfaces along with the tetrahedral volume. -->
+    <Node name="Armadillo">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.02" rayleighMass="0.05"/>
+        <CGLinearSolver iterations="25" tolerance="1e-7" threshold="1e-7"/>
+        <MeshVTKLoader name="loader" filename="mesh/Armadillo_Tetra_4406.vtu" scale3d="0.012 0.012 0.012" translation="-0.06 0.423 0"/>
+        <TetrahedronSetTopologyContainer name="topology" src="@loader"/>
+        <MechanicalObject name="dofs" src="@loader"/>
+        <MeshMatrixMass totalMass="0.6"/>
+        <TetrahedronFEMForceField youngModulus="40000" poissonRatio="0.42" method="large"/>
+        <!-- Uncoupled compliance: the time step over the mass of a node. -->
+        <UncoupledConstraintCorrection defaultCompliance="24.1"/>
+        <Node name="Collision">
+            <MeshOBJLoader name="loader" filename="mesh/Armadillo_verysimplified.obj" scale3d="0.012 0.012 0.012" translation="-0.06 0.423 0"/>
+            <MeshTopology src="@loader"/>
+            <MechanicalObject name="points" src="@loader"/>
+            <PointCollisionModel name="armadilloSurface"/>
+            <BarycentricMapping input="@../dofs" output="@points"/>
+        </Node>
+        <Node name="Visual">
+            <MeshOBJLoader name="loader" filename="mesh/Armadillo_simplified.obj" scale3d="0.012 0.012 0.012" translation="-0.06 0.423 0"/>
+            <OglModel name="visual" src="@loader" color="0.95 0.62 0.18 1"/>
+            <BarycentricMapping input="@../dofs" output="@visual"/>
+        </Node>
+    </Node>
+
+    <!-- A wrecking ball on a chain, swinging from a gantry. The chain is a cable of beam elements with one
+         node per link, plus a hook pinned in place (free to turn) and the ball. Each link is a torus mesh
+         carried by its node; the ball collides as a sphere. Only the ball touches anything, so its uncoupled
+         compliance is enough for the contacts. -->
+    <MeshOBJLoader name="linkMeshA" filename="mesh/torus.obj" scale3d="0.016 0.016 0.016"/>
+    <MeshOBJLoader name="linkMeshB" filename="mesh/torus.obj" scale3d="0.016 0.016 0.016" rotation="90 0 0"/>
+    <Node name="WreckingBall">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.02" rayleighMass="0"/>
+        <BTDLinearSolver template="BTDMatrix6d"/>
+        <MechanicalObject name="frames" template="Rigid3" position="
+            0.5 0.68 0  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.6721 -0.0216  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.6564 -0.0647  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.6407 -0.1079  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.625 -0.151  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.6093 -0.1942  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.5936 -0.2373  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.5779 -0.2805  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.5622 -0.3236  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.5465 -0.3668  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.5308 -0.4099  0.40558 0.40558 -0.57923 0.57923
+            0.5 0.4949 -0.5086  0.40558 0.40558 -0.57923 0.57923
+        "/>
+        <MeshTopology name="cable" lines="0 1  1 2  2 3  3 4  4 5  5 6  6 7  7 8  8 9  9 10  10 11"/>
+        <DiagonalMass template="Rigid3,Rigid3" mstate="@frames" topology="@cable" geometryState="@frames" vertexMass="
+            1 1e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]
+            0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]
+            0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]
+            3 1.4e-3 [0.00196 0 0,0 0.00196 0,0 0 0.00196]
+        "/>
+        <PartialFixedProjectiveConstraint indices="0" fixedDirections="1 1 1 0 0 0"/>
+        <BeamFEMForceField radius="0.004" youngModulus="2e8" poissonRatio="0.3"/>
+        <!-- Compliance of the ball: the time step over its mass, then over its inertia. -->
+        <UncoupledConstraintCorrection compliance="0.003333 1.7007 0 0 1.7007 0 1.7007"/>
+        <Node name="Link1"> <OglModel name="visual" src="@../../linkMeshA" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="1" globalToLocalCoords="false"/> </Node>
+        <Node name="Link2"> <OglModel name="visual" src="@../../linkMeshB" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="2" globalToLocalCoords="false"/> </Node>
+        <Node name="Link3"> <OglModel name="visual" src="@../../linkMeshA" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="3" globalToLocalCoords="false"/> </Node>
+        <Node name="Link4"> <OglModel name="visual" src="@../../linkMeshB" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="4" globalToLocalCoords="false"/> </Node>
+        <Node name="Link5"> <OglModel name="visual" src="@../../linkMeshA" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="5" globalToLocalCoords="false"/> </Node>
+        <Node name="Link6"> <OglModel name="visual" src="@../../linkMeshB" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="6" globalToLocalCoords="false"/> </Node>
+        <Node name="Link7"> <OglModel name="visual" src="@../../linkMeshA" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="7" globalToLocalCoords="false"/> </Node>
+        <Node name="Link8"> <OglModel name="visual" src="@../../linkMeshB" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="8" globalToLocalCoords="false"/> </Node>
+        <Node name="Link9"> <OglModel name="visual" src="@../../linkMeshA" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="9" globalToLocalCoords="false"/> </Node>
+        <Node name="Link10"> <OglModel name="visual" src="@../../linkMeshB" color="0.32 0.33 0.36 1"/> <RigidMapping input="@../frames" output="@visual" index="10" globalToLocalCoords="false"/> </Node>
+        <Node name="BallCollision">
+            <MechanicalObject name="center" template="Vec3" position="0 0 0"/>
+            <SphereCollisionModel name="ball" radius="0.07"/>
+            <RigidMapping input="@../frames" output="@center" index="11" globalToLocalCoords="false"/>
+        </Node>
+        <Node name="BallVisual">
+            <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.07 0.07 0.07"/>
+            <OglModel name="visual" src="@loader" color="0.85 0.18 0.16 1"/>
+            <RigidMapping input="@../frames" output="@visual" index="11" globalToLocalCoords="false"/>
+        </Node>
+    </Node>
+    <Node name="Gantry">
+        <Node name="PostLeft">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.28 0 0"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="PostRight">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.72 0 0"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="Bar">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.047 0.012" rotation="0 0 90" translation="0.735 0.69 0"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+    </Node>
+
+    <!-- Dominoes: rigid bodies, one frame each in a single mechanical object. Their mass and inertia come
+         from their mesh, and each maps its collision and visual meshes, defined around the origin, on its
+         frame. -->
+    <Node name="Dominoes">
+        <MeshOBJLoader name="collisionMesh" filename="mesh/cube.obj" scale3d="0.03 0.06 0.008"/>
+        <MeshOBJLoader name="visualMesh" filename="mesh/cube.obj" handleSeams="true" scale3d="0.03 0.06 0.008"/>
+        <GenerateRigidMass name="dominoMass" density="700" src="@collisionMesh"/>
+        <EulerImplicitIntegrationScheme rayleighStiffness="0" rayleighMass="0"/>
+        <CGLinearSolver iterations="25" tolerance="1e-12" threshold="1e-12"/>
+        <MechanicalObject name="frames" template="Rigid3" position="
+            0.5 0.0605 0.105  0 0 0 1
+            0.5 0.0605 0.163  0 0 0 1
+            0.5 0.0605 0.221  0 0 0 1
+            0.4942 0.0605 0.2795  0 -0.09802 0 0.99518
+            0.4772 0.0605 0.3358  0 -0.19509 0 0.98079
+            0.4494 0.0605 0.3877  0 -0.29028 0 0.95694
+            0.4121 0.0605 0.4331  0 -0.38268 0 0.92388
+            0.3667 0.0605 0.4704  0 -0.4714 0 0.88192
+            0.3148 0.0605 0.4982  0 -0.55557 0 0.83147
+            0.2585 0.0605 0.5152  0 -0.63439 0 0.77301
+            0.2 0.0605 0.521  0 -0.70711 0 0.70711
+            0.142 0.0605 0.521  0 -0.70711 0 0.70711
+            0.084 0.0605 0.521  0 -0.70711 0 0.70711
+            0.026 0.0605 0.521  0 -0.70711 0 0.70711
+        "/>
+        <UniformMass vertexMass="@dominoMass.rigidMass"/>
+        <UncoupledConstraintCorrection/>
+        <Node name="Domino1">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="0" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.35 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="0" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino2">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="1" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.6 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="1" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino3">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="2" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.85 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="2" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino4">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="3" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.74 0.92 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="3" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino5">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="4" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.49 0.92 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="4" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino6">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="5" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.92 0.459 1"/> <RigidMapping input="@../../frames" output="@visual" index="5" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino7">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="6" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.92 0.709 1"/> <RigidMapping input="@../../frames" output="@visual" index="6" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino8">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="7" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.881 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="7" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino9">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="8" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.63 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="8" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino10">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="9" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.38 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="9" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino11">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="10" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.569 0.35 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="10" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino12">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="11" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.819 0.35 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="11" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino13">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="12" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.35 0.771 1"/> <RigidMapping input="@../../frames" output="@visual" index="12" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Domino14">
+            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="13" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.35 0.521 1"/> <RigidMapping input="@../../frames" output="@visual" index="13" globalToLocalCoords="false"/> </Node>
+        </Node>
+    </Node>
+</Node>
