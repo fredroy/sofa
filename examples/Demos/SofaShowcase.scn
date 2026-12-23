@@ -4,10 +4,11 @@
 
     - A cloth (triangular FEM membrane with bending springs) falls on a ball and drapes over it.
     - An armadillo (corotational tetrahedral FEM) lands on a springboard (a cantilever of beam
-      elements) and dives off it. The armadillo has three representations: a tetrahedral volume for
-      the mechanics, points on its surface for the contacts and a fine surface for the eye.
+      elements) and dives into the fallen planks. The armadillo has three representations: a tetrahedral
+      volume for the mechanics, a coarse surface for the contacts and a fine one for the eye.
     - A wrecking ball swings on a chain, a cable of beam elements carrying one link mesh per node.
-    - The ball starts a chain reaction of dominoes, rigid bodies sharing one mechanical object.
+    - The ball knocks over a tower of wooden planks, rigid bodies sharing one mechanical object. On its next
+      swing, it pushes the armadillo onto them.
 
     The ball pushes the cloth with a penalty force. Everything else interacts through frictional
     contacts, which a single constraint solver resolves as Lagrange multipliers.
@@ -19,10 +20,10 @@
         <RequiredPlugin pluginName="Sofa.Component.AnimationLoop"/> <!-- Needed to use components [FreeMotionAnimationLoop] -->
         <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Algorithm"/> <!-- Needed to use components [BVHNarrowPhase BruteForceBroadPhase CollisionPipeline] -->
         <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection"/> <!-- Needed to use components [MinProximityIntersection] -->
-        <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry"/> <!-- Needed to use components [PointCollisionModel SphereCollisionModel TriangleCollisionModel] -->
+        <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry"/> <!-- Needed to use components [LineCollisionModel PointCollisionModel SphereCollisionModel TriangleCollisionModel] -->
         <RequiredPlugin pluginName="Sofa.Component.Collision.Response.Contact"/> <!-- Needed to use components [CollisionResponse] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Correction"/> <!-- Needed to use components [LinearSolverConstraintCorrection UncoupledConstraintCorrection] -->
-        <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [BlockGaussSeidelConstraintSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [NNCGConstraintSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint PartialFixedProjectiveConstraint] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Generate"/> <!-- Needed to use components [GenerateRigidMass MergePoints] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI MeshSampler] -->
@@ -53,14 +54,16 @@
 
     <!-- Each step integrates every object without its contacts (free motion, the independent objects
          in parallel), detects collisions, assembles how much each contact force moves the bodies (their
-         compliance, which the constraint corrections give), solves the contact forces as Lagrange
-         multipliers with a Gauss-Seidel, then corrects the motion. -->
+         compliance, which the constraint corrections give, also in parallel), solves the contact forces
+         as Lagrange multipliers, then corrects the motion. The solver is a nonsmooth nonlinear conjugate
+         gradient (NNCG): Gauss-Seidel iterations, extrapolated to converge faster.
+         Contacts are found between points and triangles, and between lines: all that solid shapes need. -->
     <FreeMotionAnimationLoop parallelODESolving="true" parallelCollisionDetectionAndFreeMotion="true"/>
-    <BlockGaussSeidelConstraintSolver maxIterations="100" tolerance="1e-6"/>
+    <NNCGConstraintSolver maxIterations="100" tolerance="1e-6" multithreading="true"/>
     <CollisionPipeline/>
     <BruteForceBroadPhase/>
     <BVHNarrowPhase/>
-    <MinProximityIntersection alarmDistance="0.01" contactDistance="0.002"/>
+    <MinProximityIntersection alarmDistance="0.015" contactDistance="0.002" usePointPoint="false" useLinePoint="false"/>
     <CollisionResponse response="FrictionContactConstraint" responseParams="mu=0.5"/>
 
     <!-- The floor: two large triangles for the contacts, a wider plane for the eye. The triangles lie 5 cm
@@ -119,7 +122,7 @@
         <MeshTopology name="beam" lines="0 1  1 2  2 3  3 4  4 5  5 6  6 7  7 8"/>
         <UniformMass vertexMass="0.0556 1e-4  1.2e-3 0 0  0 1.2e-3 0  0 0 1.2e-3"/>
         <FixedProjectiveConstraint indices="0"/>
-        <BeamFEMForceField radius="0.0144" youngModulus="1e8" poissonRatio="0.3"/>
+        <BeamFEMForceField radius="0.0144" youngModulus="2.5e8" poissonRatio="0.3"/>
         <LinearSolverConstraintCorrection/>
         <Node name="ContactSurface">
             <RegularGridTopology name="strip" nx="17" ny="1" nz="2" min="-0.37 0.178 -0.09" max="0.03 0.178 0.09"/>
@@ -145,28 +148,35 @@
     <!-- The armadillo, facing the free end of the springboard. The same transform places its three meshes, and
          the mappings carry the contact points and the visual surface along with the tetrahedral volume. A
          direct solver factorizes its matrix; the constraint correction reuses the factorization, so that a
-         contact on a foot moves the whole body. The contacts use points sampled all over the body, and every
-         point of the soles, on which it lands. -->
+         contact on a foot moves the whole body. The contacts use points sampled all over the body, every point
+         of the feet, on which it lands, and of the ears and the tail, which the sampling misses, and the
+         triangles of the skin, for the corners of the planks. -->
     <Node name="Armadillo">
         <EulerImplicitIntegrationScheme rayleighStiffness="0.01" rayleighMass="0.05"/>
         <SparseLDLSolver template="CompressedRowSparseMatrixMat3x3" parallelInverseProduct="true"/>
-        <MeshVTKLoader name="loader" filename="mesh/Armadillo_Tetra_4406.vtu" scale3d="0.012 0.012 0.012" rotation="0 -90 0" translation="-0.01 0.423 0"/>
+        <MeshVTKLoader name="loader" filename="mesh/Armadillo_Tetra_4406.vtu" scale3d="0.02 0.02 0.02" rotation="0 -90 0" translation="-0.01 0.466 0"/>
         <TetrahedronSetTopologyContainer name="topology" src="@loader"/>
         <MechanicalObject name="dofs" src="@loader"/>
-        <MeshMatrixMass totalMass="0.6" lumping="true"/>
-        <FastTetrahedralCorotationalForceField youngModulus="1e5" poissonRatio="0.42"/>
+        <MeshMatrixMass totalMass="2.8" lumping="true"/>
+        <FastTetrahedralCorotationalForceField youngModulus="1.7e5" poissonRatio="0.42"/>
         <LinearSolverConstraintCorrection/>
         <Node name="Collision">
-            <MeshOBJLoader name="loader" filename="mesh/Armadillo_verysimplified.obj" scale3d="0.012 0.012 0.012" rotation="0 -90 0" translation="-0.01 0.423 0"/>
-            <MeshSampler name="sampler" position="@loader.position" number="150"/>
-            <BoxROI name="soles" position="@loader.position" box="-0.1 0.35 -0.1  0.1 0.366 0.1"/>
-            <MergePoints name="contacts" position1="@sampler.outputPosition" position2="@soles.pointsInROI"/>
+            <MeshOBJLoader name="loader" filename="mesh/Armadillo_verysimplified.obj" scale3d="0.02 0.02 0.02" rotation="0 -90 0" translation="-0.01 0.466 0"/>
+            <MeshSampler name="sampler" position="@loader.position" number="200"/>
+            <BoxROI name="extremities" position="@loader.position" box="-0.2 0.35 -0.2  0.2 0.43 0.2  -0.2 0.641 -0.2  0.2 0.68 0.2  -0.2 0.4 -0.1  -0.08 0.5 0.1"/>
+            <MergePoints name="contacts" position1="@sampler.outputPosition" position2="@extremities.pointsInROI"/>
             <MechanicalObject name="points" position="@contacts.points"/>
-            <PointCollisionModel name="armadilloSurface" contactDistance="0.004"/>
+            <PointCollisionModel name="armadilloSurface" group="17" contactDistance="0.008"/>
+            <BarycentricMapping input="@../dofs" output="@points"/>
+        </Node>
+        <Node name="Skin">
+            <MeshTopology src="@../Collision/loader"/>
+            <MechanicalObject name="points"/>
+            <TriangleCollisionModel name="armadilloSkin" group="17" contactDistance="0.005"/>
             <BarycentricMapping input="@../dofs" output="@points"/>
         </Node>
         <Node name="Visual">
-            <MeshOBJLoader name="loader" filename="mesh/Armadillo_simplified.obj" scale3d="0.012 0.012 0.012" rotation="0 -90 0" translation="-0.01 0.423 0"/>
+            <MeshOBJLoader name="loader" filename="mesh/Armadillo_simplified.obj" scale3d="0.02 0.02 0.02" rotation="0 -90 0" translation="-0.01 0.466 0"/>
             <OglModel name="visual" src="@loader" color="0.95 0.62 0.18 1"/>
             <BarycentricMapping input="@../dofs" output="@visual"/>
         </Node>
@@ -174,32 +184,47 @@
 
     <!-- A wrecking ball on a chain, swinging from a gantry. The chain is a cable of beam elements with one
          node per link, plus a hook pinned in place (free to turn) and the ball. Each link is a torus mesh
-         carried by its node; the ball collides as a sphere. -->
+         carried by its node; the ball collides as a sphere. It starts in mid-swing, so that the tower has
+         fallen when the armadillo gets there. The armadillo lands near the lowest point of the swing, where
+         the ball is at its fastest when it comes back. -->
     <MeshOBJLoader name="linkMeshA" filename="mesh/torus.obj" scale3d="0.016 0.016 0.016"/>
     <MeshOBJLoader name="linkMeshB" filename="mesh/torus.obj" scale3d="0.016 0.016 0.016" rotation="90 0 0"/>
     <Node name="WreckingBall">
         <EulerImplicitIntegrationScheme rayleighStiffness="0.02" rayleighMass="0"/>
         <BTDLinearSolver template="BTDMatrix6d"/>
         <MechanicalObject name="frames" template="Rigid3" position="
-            0.7 0.68 0  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.6721 -0.0216  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.6564 -0.0647  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.6407 -0.1079  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.625 -0.151  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.6093 -0.1942  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.5936 -0.2373  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.5779 -0.2805  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.5622 -0.3236  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.5465 -0.3668  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.5308 -0.4099  0.40558 0.40558 -0.57923 0.57923
-            0.7 0.4949 -0.5086  0.40558 0.40558 -0.57923 0.57923
+            0.6 0.68 -0.2  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.6578 -0.2064  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.6138 -0.219  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.5696 -0.2317  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.5256 -0.2443  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.4814 -0.257  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.4372 -0.2696  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.393 -0.2823  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.349 -0.2949  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.3048 -0.3076  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.2607 -0.3202  0.09841 0.09841 -0.70023 0.70023
+            0.6 0.1598 -0.3492  0.09841 0.09841 -0.70023 0.70023
+        " velocity="
+            0 0 0  -3 0 0
+            0 -0.019 0.066  -3 0 0
+            0 -0.057 0.199  -3 0 0
+            0 -0.095 0.331  -3 0 0
+            0 -0.133 0.463  -3 0 0
+            0 -0.171 0.596  -3 0 0
+            0 -0.209 0.728  -3 0 0
+            0 -0.247 0.861  -3 0 0
+            0 -0.285 0.993  -3 0 0
+            0 -0.323 1.126  -3 0 0
+            0 -0.361 1.258  -3 0 0
+            0 -0.447 1.561  -3 0 0
         "/>
         <MeshTopology name="cable" lines="0 1  1 2  2 3  3 4  4 5  5 6  6 7  7 8  8 9  9 10  10 11"/>
         <DiagonalMass template="Rigid3,Rigid3" mstate="@frames" topology="@cable" geometryState="@frames" vertexMass="
             1 1e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]
             0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]
             0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]  0.06 3e-5 [4.5e-4 0 0,0 9e-4 0,0 0 4.5e-4]
-            3 1.4e-3 [0.00196 0 0,0 0.00196 0,0 0 0.00196]
+            9 1.4e-3 [0.00196 0 0,0 0.00196 0,0 0 0.00196]
         "/>
         <PartialFixedProjectiveConstraint indices="0" fixedDirections="1 1 1 0 0 0"/>
         <BeamFEMForceField radius="0.004" youngModulus="2e8" poissonRatio="0.3"/>
@@ -227,101 +252,144 @@
     </Node>
     <Node name="Gantry">
         <Node name="PostLeft">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.48 0 0"/>
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.38 0 -0.2"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
         <Node name="PostRight">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.92 0 0"/>
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.07 0.012" translation="0.82 0 -0.2"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
         <Node name="Bar">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.047 0.012" rotation="0 0 90" translation="0.935 0.69 0"/>
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.047 0.012" rotation="0 0 90" translation="0.835 0.69 -0.2"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
     </Node>
 
-    <!-- Dominoes: rigid bodies, one frame each in a single mechanical object. Their mass and inertia come
-         from their mesh, and each maps its collision and visual meshes, defined around the origin, on its
-         frame. -->
-    <Node name="Dominoes">
-        <MeshOBJLoader name="collisionMesh" filename="mesh/cube.obj" scale3d="0.03 0.06 0.008"/>
-        <MeshOBJLoader name="visualMesh" filename="mesh/cube.obj" handleSeams="true" scale3d="0.03 0.06 0.008"/>
-        <GenerateRigidMass name="dominoMass" density="700" src="@collisionMesh"/>
+    <!-- A tower of wooden planks, two per layer, like a Jenga game well under way: rigid bodies, one frame
+         each in a single mechanical object. Their mass and inertia come from their mesh.
+         The contact shapes lie inside the drawn plank, with a contact distance that makes up for it: what
+         hits a plank fast can sink a little without being caught in it.
+         - The corners meet the faces of the other planks, and carry the tower. They lie 8 mm inside: in a
+           square layer, the real corners are at the very border of the planks below, where nothing would
+           hold them.
+         - The faces lie 5 mm inside, but reach 5 mm past the edges: otherwise, a point coming diagonally
+           across an edge would be over none of them until it is inside.
+         - The edges meet the edges, once the planks have fallen across one another. Their contact distance
+           is a bit shorter, to carry nothing in the tower: the solver would not hold it still on its edges. -->
+    <Node name="Tower">
+        <MeshOBJLoader name="plankMesh" filename="mesh/cube.obj" handleSeams="true" scale3d="0.074 0.015 0.025"/>
+        <GenerateRigidMass name="plankMass" density="700" src="@plankMesh"/>
         <EulerImplicitIntegrationScheme rayleighStiffness="0" rayleighMass="0"/>
         <CGLinearSolver iterations="25" tolerance="1e-12" threshold="1e-12"/>
         <MechanicalObject name="frames" template="Rigid3" position="
-            0.7 0.0605 0.105  0 0 0 1
-            0.7 0.0605 0.163  0 0 0 1
-            0.7 0.0605 0.221  0 0 0 1
-            0.6942 0.0605 0.2795  0 -0.09802 0 0.99518
-            0.6772 0.0605 0.3358  0 -0.19509 0 0.98079
-            0.6494 0.0605 0.3877  0 -0.29028 0 0.95694
-            0.6121 0.0605 0.4331  0 -0.38268 0 0.92388
-            0.5667 0.0605 0.4704  0 -0.4714 0 0.88192
-            0.5148 0.0605 0.4982  0 -0.55557 0 0.83147
-            0.4585 0.0605 0.5152  0 -0.63439 0 0.77301
-            0.4 0.0605 0.521  0 -0.70711 0 0.70711
-            0.342 0.0605 0.521  0 -0.70711 0 0.70711
-            0.284 0.0605 0.521  0 -0.70711 0 0.70711
-            0.226 0.0605 0.521  0 -0.70711 0 0.70711
+            0.6 0.016 -0.085  0 0 0 1
+            0.6 0.016 0.015  0 0 0 1
+            0.55 0.046 -0.035  0 0.70711 0 0.70711
+            0.65 0.046 -0.035  0 0.70711 0 0.70711
+            0.6 0.076 -0.085  0 0 0 1
+            0.6 0.076 0.015  0 0 0 1
+            0.55 0.106 -0.035  0 0.70711 0 0.70711
+            0.65 0.106 -0.035  0 0.70711 0 0.70711
+            0.6 0.136 -0.085  0 0 0 1
+            0.6 0.136 0.015  0 0 0 1
+            0.55 0.166 -0.035  0 0.70711 0 0.70711
+            0.65 0.166 -0.035  0 0.70711 0 0.70711
+            0.6 0.196 -0.085  0 0 0 1
+            0.6 0.196 0.015  0 0 0 1
+            0.55 0.226 -0.035  0 0.70711 0 0.70711
+            0.65 0.226 -0.035  0 0.70711 0 0.70711
         "/>
-        <UniformMass vertexMass="@dominoMass.rigidMass"/>
+        <UniformMass vertexMass="@plankMass.rigidMass"/>
         <UncoupledConstraintCorrection/>
-        <Node name="Domino1">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="0" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.35 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="0" globalToLocalCoords="false"/> </Node>
+        <Node name="ContactFaces">
+            <MeshTopology name="faces" quads="0 1 2 3  4 5 6 7  8 9 10 11  12 13 14 15  16 17 18 19  20 21 22 23" position="
+                -0.079 -0.01 -0.03  0.079 -0.01 -0.03  0.079 -0.01 0.03  -0.079 -0.01 0.03
+                -0.079 0.01 -0.03  0.079 0.01 -0.03  0.079 0.01 0.03  -0.079 0.01 0.03
+                -0.079 -0.02 -0.02  0.079 -0.02 -0.02  0.079 0.02 -0.02  -0.079 0.02 -0.02
+                -0.079 -0.02 0.02  0.079 -0.02 0.02  0.079 0.02 0.02  -0.079 0.02 0.02
+                -0.069 -0.02 -0.03  -0.069 0.02 -0.03  -0.069 0.02 0.03  -0.069 -0.02 0.03
+                0.069 -0.02 -0.03  0.069 0.02 -0.03  0.069 0.02 0.03  0.069 -0.02 0.03
+            "/>
         </Node>
-        <Node name="Domino2">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="1" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.6 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="1" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank1">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="1" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="0" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="1" contactDistance="0.007"/> <LineCollisionModel name="edges" group="1" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="0" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.87 0.70 0.46 1"/> <RigidMapping input="@../../frames" output="@visual" index="0" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino3">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="2" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.85 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="2" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank2">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="2" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="1" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="2" contactDistance="0.007"/> <LineCollisionModel name="edges" group="2" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="1" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.77 0.58 0.38 1"/> <RigidMapping input="@../../frames" output="@visual" index="1" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino4">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="3" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.74 0.92 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="3" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank3">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="3" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="2" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="3" contactDistance="0.007"/> <LineCollisionModel name="edges" group="3" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="2" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.80 0.61 0.40 1"/> <RigidMapping input="@../../frames" output="@visual" index="2" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino5">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="4" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.49 0.92 0.35 1"/> <RigidMapping input="@../../frames" output="@visual" index="4" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank4">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="4" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="3" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="4" contactDistance="0.007"/> <LineCollisionModel name="edges" group="4" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="3" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.89 0.73 0.50 1"/> <RigidMapping input="@../../frames" output="@visual" index="3" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino6">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="5" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.92 0.459 1"/> <RigidMapping input="@../../frames" output="@visual" index="5" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank5">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="5" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="4" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="5" contactDistance="0.007"/> <LineCollisionModel name="edges" group="5" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="4" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.84 0.66 0.43 1"/> <RigidMapping input="@../../frames" output="@visual" index="4" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino7">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="6" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.92 0.709 1"/> <RigidMapping input="@../../frames" output="@visual" index="6" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank6">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="6" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="5" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="6" contactDistance="0.007"/> <LineCollisionModel name="edges" group="6" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="5" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.80 0.61 0.40 1"/> <RigidMapping input="@../../frames" output="@visual" index="5" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino8">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="7" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.881 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="7" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank7">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="7" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="6" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="7" contactDistance="0.007"/> <LineCollisionModel name="edges" group="7" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="6" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.89 0.73 0.50 1"/> <RigidMapping input="@../../frames" output="@visual" index="6" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino9">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="8" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.63 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="8" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank8">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="8" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="7" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="8" contactDistance="0.007"/> <LineCollisionModel name="edges" group="8" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="7" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.84 0.66 0.43 1"/> <RigidMapping input="@../../frames" output="@visual" index="7" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino10">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="9" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.35 0.38 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="9" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank9">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="9" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="8" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="9" contactDistance="0.007"/> <LineCollisionModel name="edges" group="9" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="8" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.87 0.70 0.46 1"/> <RigidMapping input="@../../frames" output="@visual" index="8" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino11">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="10" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.569 0.35 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="10" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank10">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="10" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="9" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="10" contactDistance="0.007"/> <LineCollisionModel name="edges" group="10" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="9" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.77 0.58 0.38 1"/> <RigidMapping input="@../../frames" output="@visual" index="9" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino12">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="11" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.819 0.35 0.92 1"/> <RigidMapping input="@../../frames" output="@visual" index="11" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank11">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="11" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="10" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="11" contactDistance="0.007"/> <LineCollisionModel name="edges" group="11" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="10" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.84 0.66 0.43 1"/> <RigidMapping input="@../../frames" output="@visual" index="10" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino13">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="12" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.35 0.771 1"/> <RigidMapping input="@../../frames" output="@visual" index="12" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank12">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="12" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="11" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="12" contactDistance="0.007"/> <LineCollisionModel name="edges" group="12" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="11" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.87 0.70 0.46 1"/> <RigidMapping input="@../../frames" output="@visual" index="11" globalToLocalCoords="false"/> </Node>
         </Node>
-        <Node name="Domino14">
-            <Node name="Collision"> <MeshTopology src="@../../collisionMesh"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces"/> <PointCollisionModel name="corners"/> <RigidMapping input="@../../frames" output="@points" index="13" globalToLocalCoords="false"/> </Node>
-            <Node name="Visual"> <OglModel name="visual" src="@../../visualMesh" color="0.92 0.35 0.521 1"/> <RigidMapping input="@../../frames" output="@visual" index="13" globalToLocalCoords="false"/> </Node>
+        <Node name="Plank13">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="13" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="12" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="13" contactDistance="0.007"/> <LineCollisionModel name="edges" group="13" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="12" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.77 0.58 0.38 1"/> <RigidMapping input="@../../frames" output="@visual" index="12" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Plank14">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="14" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="13" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="14" contactDistance="0.007"/> <LineCollisionModel name="edges" group="14" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="13" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.80 0.61 0.40 1"/> <RigidMapping input="@../../frames" output="@visual" index="13" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Plank15">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="15" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="14" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="15" contactDistance="0.007"/> <LineCollisionModel name="edges" group="15" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="14" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.89 0.73 0.50 1"/> <RigidMapping input="@../../frames" output="@visual" index="14" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Plank16">
+            <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="16" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="15" globalToLocalCoords="false"/> </Node>
+            <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="16" contactDistance="0.007"/> <LineCollisionModel name="edges" group="16" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="15" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.77 0.58 0.38 1"/> <RigidMapping input="@../../frames" output="@visual" index="15" globalToLocalCoords="false"/> </Node>
         </Node>
     </Node>
 </Node>

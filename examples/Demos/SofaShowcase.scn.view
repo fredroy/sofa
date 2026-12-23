@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Camera version="1.0">
     <!--Vector of 3 reals (x, y, z)-->
-    <position value="-0.98 0.9 2"/>
+    <position value="-0.09 0.92 2.13"/>
     <!--Quaternion (x, y, z, w)-->
-    <orientation value="-0.136933 -0.224496 -0.0318795 0.964279"/>
+    <orientation value="-0.144265 -0.0181475 -0.00264616 0.989369"/>
     <!--Real-->
     <fieldOfView value="40"/>
     <!--Real-->
-    <distance value="2.26296"/>
+    <distance value="2.27625"/>
     <!--Real-->
     <zNear value="0.05"/>
     <!--Real-->
