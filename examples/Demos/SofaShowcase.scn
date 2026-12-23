@@ -23,7 +23,7 @@
         <RequiredPlugin pluginName="Sofa.Component.Collision.Geometry"/> <!-- Needed to use components [LineCollisionModel PointCollisionModel SphereCollisionModel TriangleCollisionModel] -->
         <RequiredPlugin pluginName="Sofa.Component.Collision.Response.Contact"/> <!-- Needed to use components [CollisionResponse] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Correction"/> <!-- Needed to use components [LinearSolverConstraintCorrection UncoupledConstraintCorrection] -->
-        <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [NNCGConstraintSolver] -->
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [BlockGaussSeidelConstraintSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint PartialFixedProjectiveConstraint] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Generate"/> <!-- Needed to use components [GenerateRigidMass MergePoints] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI MeshSampler] -->
@@ -55,11 +55,10 @@
     <!-- Each step integrates every object without its contacts (free motion, the independent objects
          in parallel), detects collisions, assembles how much each contact force moves the bodies (their
          compliance, which the constraint corrections give, also in parallel), solves the contact forces
-         as Lagrange multipliers, then corrects the motion. The solver is a nonsmooth nonlinear conjugate
-         gradient (NNCG): Gauss-Seidel iterations, extrapolated to converge faster.
+         as Lagrange multipliers with a Gauss-Seidel, then corrects the motion.
          Contacts are found between points and triangles, and between lines: all that solid shapes need. -->
     <FreeMotionAnimationLoop parallelODESolving="true" parallelCollisionDetectionAndFreeMotion="true"/>
-    <NNCGConstraintSolver maxIterations="100" tolerance="1e-6" multithreading="true"/>
+    <BlockGaussSeidelConstraintSolver maxIterations="100" tolerance="1e-6" multithreading="true"/>
     <CollisionPipeline/>
     <BruteForceBroadPhase/>
     <BVHNarrowPhase/>
