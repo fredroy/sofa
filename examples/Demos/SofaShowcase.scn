@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!--
-    A showcase of SOFA: four small experiments on one stage, simulated together.
+    A showcase of SOFA: five small experiments on one stage, simulated together.
 
     - A cloth (triangular FEM membrane with bending springs) falls on a ball and drapes over it.
     - An armadillo (corotational tetrahedral FEM) lands on a springboard (a cantilever of beam
@@ -9,14 +9,17 @@
     - A wrecking ball swings on a chain, a cable of beam elements carrying one link mesh per node.
     - The ball knocks over a tower of wooden planks, rigid bodies sharing one mechanical object. On its next
       swing, it pushes the armadillo onto them.
+    - Beads slide along a flexible cable of adaptive beams (BeamAdapter plugin), which bends under them.
 
     The ball pushes the cloth with a penalty force. Everything else interacts through frictional
-    contacts, which a single constraint solver resolves as Lagrange multipliers.
+    contacts, and the beads are held on their cable by a sliding constraint. A single constraint solver
+    resolves them all as Lagrange multipliers.
 
     Units: meters, kilograms, seconds.
 -->
 <Node name="root" gravity="0 -9.81 0" dt="0.01">
     <Node name="RequiredPlugins">
+        <RequiredPlugin pluginName="BeamAdapter"/> <!-- Needed to use components [AdaptiveBeamForceFieldAndMass AdaptiveBeamMapping AdaptiveBeamSlidingConstraint BeamInterpolation] -->
         <RequiredPlugin pluginName="Sofa.Component.AnimationLoop"/> <!-- Needed to use components [FreeMotionAnimationLoop] -->
         <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Algorithm"/> <!-- Needed to use components [BVHNarrowPhase BruteForceBroadPhase CollisionPipeline] -->
         <RequiredPlugin pluginName="Sofa.Component.Collision.Detection.Intersection"/> <!-- Needed to use components [MinProximityIntersection] -->
@@ -389,6 +392,95 @@
             <Node name="Faces"> <MeshTopology src="@../../ContactFaces/faces"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="faces" group="16" contactDistance="0.004"/> <RigidMapping input="@../../frames" output="@points" index="15" globalToLocalCoords="false"/> </Node>
             <Node name="Corners"> <CubeTopology nx="2" ny="2" nz="2" min="-0.066 -0.007 -0.017" max="0.066 0.007 0.017"/> <MechanicalObject name="points"/> <PointCollisionModel name="corners" group="16" contactDistance="0.007"/> <LineCollisionModel name="edges" group="16" contactDistance="0.0065"/> <RigidMapping input="@../../frames" output="@points" index="15" globalToLocalCoords="false"/> </Node>
             <Node name="Visual"> <OglModel name="visual" src="@../../plankMesh" color="0.77 0.58 0.38 1"/> <RigidMapping input="@../../frames" output="@visual" index="15" globalToLocalCoords="false"/> </Node>
+        </Node>
+    </Node>
+
+    <!-- Beads sliding along a flexible cable that hangs between two posts. The cable is made of adaptive beams,
+         from the BeamAdapter plugin. Their shape is a spline: a few nodes make a smooth curve, and a constraint
+         can act anywhere along it. One keeps the center of each bead on the curve, free to slide: the cable
+         bends under the beads without any contact with them. Its tolerance is a length, whose default suits
+         scenes in millimeters. The constraint lets go of a bead past the end of the cable, or on its last
+         element: the knobs of the posts stop the beads before, and a short last element is hidden in one.
+         The drawn tube is made along z, then turned: the mapping needs its points sorted along the cable. -->
+    <Node name="Cable">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.01" rayleighMass="0.3"/>
+        <BTDLinearSolver template="BTDMatrix6d"/>
+        <MechanicalObject name="frames" template="Rigid3" position="
+            -0.7 0.34 0.72  0 0 -0.38852 0.92144
+            -0.635 0.2789 0.72  0 0 -0.34629 0.93813
+            -0.57 0.2289 0.72  0 0 -0.2954 0.95537
+            -0.505 0.19 0.72  0 0 -0.23472 0.97206
+            -0.44 0.1622 0.72  0 0 -0.16397 0.98647
+            -0.375 0.1456 0.72  0 0 -0.08455 0.99642
+            -0.31 0.14 0.72  0 0 0 1
+            -0.245 0.1456 0.72  0 0 0.08455 0.99642
+            -0.18 0.1622 0.72  0 0 0.16397 0.98647
+            -0.115 0.19 0.72  0 0 0.23472 0.97206
+            -0.05 0.2289 0.72  0 0 0.2954 0.95537
+            0.015 0.2789 0.72  0 0 0.34629 0.93813
+            0.08 0.34 0.72  0 0 0.38852 0.92144
+            0.087 0.3472 0.72  0 0 0.38852 0.92144
+        "/>
+        <MeshTopology name="beams" lines="0 1  1 2  2 3  3 4  4 5  5 6  6 7  7 8  8 9  9 10  10 11  11 12  12 13"/>
+        <BeamInterpolation name="interpolation" radius="0.004" defaultYoungModulus="1e8" defaultPoissonRatio="0.3"/>
+        <AdaptiveBeamForceFieldAndMass interpolation="@interpolation" massDensity="2500"/>
+        <FixedProjectiveConstraint indices="0 12 13"/>
+        <LinearSolverConstraintCorrection/>
+        <Node name="Visual">
+            <CubeTopology name="tube" nx="2" ny="2" nz="61" internalPoints="true" min="-0.003 -0.003 0" max="0.003 0.003 0.8999"/>
+            <OglModel name="visual" position="@tube.position" quads="@tube.quads" rotation="0 90 0" color="0.10 0.10 0.12 1"/>
+            <AdaptiveBeamMapping interpolation="@../interpolation" input="@../frames" output="@visual"/>
+        </Node>
+    </Node>
+    <Node name="Beads">
+        <MeshOBJLoader name="beadMesh" filename="mesh/sphere.obj" scale3d="0.028 0.028 0.028"/>
+        <GenerateRigidMass name="beadMass" density="1600" src="@beadMesh"/>
+        <EulerImplicitIntegrationScheme rayleighStiffness="0" rayleighMass="0.25"/>
+        <CGLinearSolver iterations="25" tolerance="1e-12" threshold="1e-12"/>
+        <MechanicalObject name="frames" template="Rigid3" position="
+            -0.661 0.302 0.72  0 0 0 1
+            -0.6064 0.2555 0.72  0 0 0 1
+            -0.5518 0.2169 0.72  0 0 0 1
+            -0.4972 0.1861 0.72  0 0 0 1
+        "/>
+        <UniformMass vertexMass="@beadMass.rigidMass"/>
+        <UncoupledConstraintCorrection/>
+        <AdaptiveBeamSlidingConstraint name="slide" template="Rigid3" object1="@../Cable/frames" object2="@frames" interpolation="@../Cable/interpolation" projectionTolerance="1e-5"/>
+        <Node name="Bead1">
+            <Node name="Collision"> <MechanicalObject name="center" template="Vec3" position="0 0 0"/> <SphereCollisionModel name="bead" radius="0.027"/> <RigidMapping input="@../../frames" output="@center" index="0" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../beadMesh" color="0.85 0.18 0.16 1"/> <RigidMapping input="@../../frames" output="@visual" index="0" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Bead2">
+            <Node name="Collision"> <MechanicalObject name="center" template="Vec3" position="0 0 0"/> <SphereCollisionModel name="bead" radius="0.027"/> <RigidMapping input="@../../frames" output="@center" index="1" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../beadMesh" color="0.95 0.62 0.18 1"/> <RigidMapping input="@../../frames" output="@visual" index="1" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Bead3">
+            <Node name="Collision"> <MechanicalObject name="center" template="Vec3" position="0 0 0"/> <SphereCollisionModel name="bead" radius="0.027"/> <RigidMapping input="@../../frames" output="@center" index="2" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../beadMesh" color="0.20 0.62 0.32 1"/> <RigidMapping input="@../../frames" output="@visual" index="2" globalToLocalCoords="false"/> </Node>
+        </Node>
+        <Node name="Bead4">
+            <Node name="Collision"> <MechanicalObject name="center" template="Vec3" position="0 0 0"/> <SphereCollisionModel name="bead" radius="0.027"/> <RigidMapping input="@../../frames" output="@center" index="3" globalToLocalCoords="false"/> </Node>
+            <Node name="Visual"> <OglModel name="visual" src="@../../beadMesh" color="0.16 0.40 0.78 1"/> <RigidMapping input="@../../frames" output="@visual" index="3" globalToLocalCoords="false"/> </Node>
+        </Node>
+    </Node>
+    <Node name="CablePosts">
+        <MechanicalObject name="tops" template="Vec3" position="-0.7 0.34 0.72  0.08 0.34 0.72"/>
+        <SphereCollisionModel name="knobs" radius="0.018" moving="false" simulated="false"/>
+        <Node name="PostLeft">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.034 0.012" translation="-0.7 0 0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="PostRight">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.034 0.012" translation="0.08 0 0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="KnobLeft">
+            <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.018 0.018 0.018" translation="-0.7 0.34 0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="KnobRight">
+            <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.018 0.018 0.018" translation="0.08 0.34 0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
     </Node>
 </Node>
