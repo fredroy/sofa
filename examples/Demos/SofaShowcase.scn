@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!--
-    A showcase of SOFA: five small experiments on one stage, simulated together.
+    A showcase of SOFA: seven small experiments on one stage, simulated together.
 
     - A cloth (triangular FEM membrane with bending springs) falls on a ball and drapes over it.
     - An armadillo (corotational tetrahedral FEM) lands on a springboard (a cantilever of beam
@@ -10,10 +10,13 @@
     - The ball knocks over a tower of wooden planks, rigid bodies sharing one mechanical object. On its next
       swing, it pushes the armadillo onto them.
     - Beads slide along a flexible cable of adaptive beams (BeamAdapter plugin), which bends under them.
+    - A machine squeezes, stretches and twists a column of rubber (hexahedral FEM, hyperelastic), colored by
+      its stress.
+    - A blade cuts a banner: the triangles of its mesh are split along the cut, and the loose part falls.
 
-    The ball pushes the cloth with a penalty force. Everything else interacts through frictional
-    contacts, and the beads are held on their cable by a sliding constraint. A single constraint solver
-    resolves them all as Lagrange multipliers.
+    The ball pushes the cloth with a penalty force; the rubber and the banner touch nothing. Everything else
+    interacts through frictional contacts, and the beads are held on their cable by a sliding constraint. A
+    single constraint solver resolves them all as Lagrange multipliers.
 
     Units: meters, kilograms, seconds.
 -->
@@ -27,7 +30,7 @@
         <RequiredPlugin pluginName="Sofa.Component.Collision.Response.Contact"/> <!-- Needed to use components [CollisionResponse] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Correction"/> <!-- Needed to use components [LinearSolverConstraintCorrection UncoupledConstraintCorrection] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [BlockGaussSeidelConstraintSolver] -->
-        <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint PartialFixedProjectiveConstraint] -->
+        <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint LinearMovementProjectiveConstraint OscillatorProjectiveConstraint PartialFixedProjectiveConstraint] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Generate"/> <!-- Needed to use components [GenerateRigidMass MergePoints] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI MeshSampler] -->
         <RequiredPlugin pluginName="Sofa.Component.IO.Mesh"/> <!-- Needed to use components [GridMeshCreator MeshOBJLoader MeshVTKLoader] -->
@@ -36,14 +39,16 @@
         <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/> <!-- Needed to use components [CGLinearSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear"/> <!-- Needed to use components [BarycentricMapping BeamLinearMapping IdentityMapping] -->
         <RequiredPlugin pluginName="Sofa.Component.Mapping.NonLinear"/> <!-- Needed to use components [RigidMapping] -->
-        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [DiagonalMass MeshMatrixMass UniformMass] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [DiagonalMass FEMMass MeshMatrixMass NodalMassDensity UniformMass] -->
         <RequiredPlugin pluginName="Sofa.Component.MechanicalLoad"/> <!-- Needed to use components [SphereForceField] -->
-        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [BeamFEMForceField FastTetrahedralCorotationalForceField TriangularFEMForceFieldOptim] -->
-        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [FastTriangularBendingSprings] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [BeamFEMForceField FastTetrahedralCorotationalForceField TriangularFEMForceField TriangularFEMForceFieldOptim VonMisesStress] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.HyperElastic"/> <!-- Needed to use components [HyperelasticityFEMForceField StableNeoHookeanMaterial] -->
+        <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [FastTriangularBendingSprings RestShapeSpringsForceField TriangularBendingSprings] -->
         <RequiredPlugin pluginName="Sofa.Component.StateContainer"/> <!-- Needed to use components [MechanicalObject] -->
         <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Constant"/> <!-- Needed to use components [CubeTopology MeshTopology] -->
-        <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [TetrahedronSetTopologyContainer TriangleSetTopologyContainer] -->
+        <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Dynamic"/> <!-- Needed to use components [TetrahedronSetTopologyContainer TriangleSetGeometryAlgorithms TriangleSetTopologyContainer TriangleSetTopologyModifier] -->
         <RequiredPlugin pluginName="Sofa.Component.Topology.Container.Grid"/> <!-- Needed to use components [RegularGridTopology] -->
+        <RequiredPlugin pluginName="Sofa.Component.Topology.Utility"/> <!-- Needed to use components [TopologicalChangeProcessor] -->
         <RequiredPlugin pluginName="Sofa.Component.Visual"/> <!-- Needed to use components [VisualStyle] -->
         <RequiredPlugin pluginName="Sofa.GL.Component.Rendering3D"/> <!-- Needed to use components [OglModel] -->
         <RequiredPlugin pluginName="Sofa.GL.Component.Shader"/> <!-- Needed to use components [DirectionalLight LightManager] -->
@@ -480,6 +485,129 @@
         </Node>
         <Node name="KnobRight">
             <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.018 0.018 0.018" translation="0.08 0.34 0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+    </Node>
+
+    <!-- A machine squeezes, stretches and twists a column of rubber: hexahedra of a stable neo-Hookean
+         material, which such large strains need (corotational elements blow up here). Its plate oscillates,
+         and stiff springs hold the top of the column on it. VonMisesStress draws the rubber, from blue (no
+         stress) to red (110 kPa). Nothing touches the rubber, nor the banner below: they have a constraint
+         correction because the free motion loop moves no object without one. -->
+    <Node name="TestingMachine">
+        <Node name="Rubber">
+            <EulerImplicitIntegrationScheme rayleighStiffness="0.01" rayleighMass="0.1"/>
+            <SparseLDLSolver template="CompressedRowSparseMatrixMat3x3"/>
+            <RegularGridTopology name="grid" n="4 8 4" min="-0.145 0.05 -0.765" max="-0.055 0.25 -0.675"/>
+            <MechanicalObject name="nodes" template="Vec3"/>
+            <NodalMassDensity property="1100"/>
+            <FEMMass template="Vec3,Hexahedron"/>
+            <StableNeoHookeanMaterial name="material" youngModulus="2e5" poissonRatio="0.45"/>
+            <HyperelasticityFEMForceField template="Vec3,Hexahedron" topology="@grid" material="@material" computeForceStrategy="parallel" computeForceDerivStrategy="parallel"/>
+            <VonMisesStress template="Vec3,Hexahedron" topology="@grid" stressEvaluator="@material" elementSpace="0" colorMap="#2040C0 #20A0E0 #30C080 #F0D030 #E04020" fixedRange="true" minStress="0" maxStress="1.1e5"/>
+            <BoxROI name="bottom" box="-0.15 0.049 -0.77  -0.05 0.051 -0.67"/>
+            <BoxROI name="top" box="-0.15 0.249 -0.77  -0.05 0.251 -0.67"/>
+            <FixedProjectiveConstraint indices="@bottom.indices"/>
+            <RestShapeSpringsForceField points="@top.indices" external_rest_shape="@../Plate/Grip/points" stiffness="1e6"/>
+            <LinearSolverConstraintCorrection/>
+        </Node>
+        <!-- After the rubber: its grip takes the points selected there. One turn of the oscillator is 4 s. -->
+        <Node name="Plate">
+            <EulerImplicitIntegrationScheme/>
+            <CGLinearSolver iterations="10" tolerance="1e-12" threshold="1e-12"/>
+            <MechanicalObject name="frame" template="Rigid3" position="-0.1 0.25 -0.72  0 0 0 1"/>
+            <UniformMass totalMass="1"/>
+            <OscillatorProjectiveConstraint oscillators="0  -0.1 0.25 -0.72 0 0 0 1  0 0.05 0 0 1.9 0  1.5708 3.14159"/> <!-- index, mean, amplitude (5 cm up, 109 degrees around y), pulsation, phase -->
+            <UncoupledConstraintCorrection/>
+            <Node name="Grip">
+                <MechanicalObject name="points" template="Vec3" position="@../../Rubber/top.pointsInROI"/>
+                <RigidMapping globalToLocalCoords="true"/>
+            </Node>
+            <Node name="Visual">
+                <MeshOBJLoader name="loader" filename="mesh/cube.obj" handleSeams="true" scale3d="0.066 0.011 0.066" translation="0 0.011 0"/>
+                <OglModel name="visual" src="@loader" color="0.82 0.82 0.84 1"/>
+                <RigidMapping input="@../frame" output="@visual"/>
+            </Node>
+            <Node name="Rod">
+                <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.014 0.03 0.014"/>
+                <OglModel name="visual" src="@loader" color="0.82 0.82 0.84 1"/>
+                <RigidMapping input="@../frame" output="@visual"/>
+            </Node>
+        </Node>
+        <Node name="Base">
+            <MeshOBJLoader name="loader" filename="mesh/cube.obj" handleSeams="true" scale3d="0.17 0.025 0.09" translation="-0.1 0.025 -0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="ColumnLeft">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.01 0.045 0.01" translation="-0.25 0 -0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="ColumnRight">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.01 0.045 0.01" translation="0.05 0 -0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="Head">
+            <MeshOBJLoader name="loader" filename="mesh/cube.obj" handleSeams="true" scale3d="0.17 0.022 0.035" translation="-0.1 0.45 -0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+    </Node>
+
+    <!-- A blade slides along a rail and cuts a banner, from 3 to 3.6 s: every 0.1 s, the triangles crossed by
+         the next 4 cm are split, and their two sides separated. The cuts are listed in SofaShowcase_cuts.txt.
+         They follow the middle of a row of cells, where the incision algorithm is reliable: on other paths,
+         some cuts failed. The banner hangs 2 degrees off the vertical, so that the loose part folds instead of
+         staying flat. A reset hangs the banner back up, but SOFA keeps its cut mesh, which then opens at once:
+         reload the scene for a new banner. -->
+    <Node name="Banner">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.02" rayleighMass="0.8"/>
+        <CGLinearSolver iterations="80" tolerance="1e-8" threshold="1e-10"/>
+        <GridMeshCreator name="grid" resolution="20 17" trianglePattern="1" scale3d="0.4 0.34 1" rotation="-2 0 0" translation="-0.86 0.28021 -0.70813"/>
+        <TriangleSetTopologyContainer name="topology" src="@grid"/>
+        <TriangleSetTopologyModifier/>
+        <TriangleSetGeometryAlgorithms template="Vec3"/>
+        <MechanicalObject name="nodes" template="Vec3"/>
+        <DiagonalMass massDensity="0.35"/>
+        <BoxROI name="hem" box="-0.87 0.619 -0.73  -0.45 0.621 -0.71"/>
+        <FixedProjectiveConstraint indices="@hem.indices"/>
+        <TriangularFEMForceField youngModulus="400" poissonRatio="0.3" method="large"/>
+        <TriangularBendingSprings stiffness="0.001" damping="0"/>
+        <UncoupledConstraintCorrection defaultCompliance="1e-3"/>
+        <!-- The shift absorbs the rounding errors of the time, a sum of time steps. -->
+        <TopologicalChangeProcessor listening="true" filename="SofaShowcase_cuts.txt" saveIndicesAtInit="true" epsilonSnapBorder="0.5" shift="1e-11"/>
+        <Node name="Visual">
+            <OglModel name="visual" color="0.80 0.22 0.20 1"/>
+            <IdentityMapping input="@../nodes" output="@visual"/>
+        </Node>
+    </Node>
+    <Node name="Cutter">
+        <EulerImplicitIntegrationScheme/>
+        <CGLinearSolver iterations="10" tolerance="1e-12" threshold="1e-12"/>
+        <MechanicalObject name="frame" template="Rigid3" position="-0.895 0.5012 -0.7159  0 0 0 1"/>
+        <UniformMass totalMass="1"/>
+        <LinearMovementProjectiveConstraint template="Rigid3" indices="0" keyTimes="0 2.83 3.6 1e12" movements="0 0 0 0 0 0  0 0 0 0 0 0  0.3241 0 0 0 0 0  0.3241 0 0 0 0 0"/>
+        <UncoupledConstraintCorrection/>
+        <Node name="Blade">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.022 0.0003 0.022" translation="0 -0.0015 0.004"/>
+            <OglModel name="visual" src="@loader" color="0.82 0.82 0.84 1"/>
+            <RigidMapping input="@../frame" output="@visual"/>
+        </Node>
+        <Node name="Arm">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.005 0.0129 0.005" translation="0 0 0.018"/>
+            <OglModel name="visual" src="@loader" color="0.82 0.82 0.84 1"/>
+            <RigidMapping input="@../frame" output="@visual"/>
+        </Node>
+    </Node>
+    <Node name="BannerFrame">
+        <Node name="PostLeft">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.0632 0.012" translation="-0.935 0 -0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="PostRight">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.0632 0.012" translation="-0.385 0 -0.72"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="Rail">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.058 0.012" rotation="0 0 90" translation="-0.37 0.628 -0.72"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
     </Node>

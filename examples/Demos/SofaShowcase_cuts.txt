@@ -1,0 +1,30 @@
+# The cuts of the banner of SofaShowcase.scn, read by its TopologicalChangeProcessor.
+# At each time (s), a cut from a first point to a second one (x y z), on the banner as it hangs at the start.
+
+T= 3.0
+  INCISE= 2
+-0.85895 0.50120 -0.71585  -0.81158 0.50120 -0.71585
+
+T= 3.1
+  INCISE= 2
+-0.81155 0.50120 -0.71585  -0.76947 0.50120 -0.71585
+
+T= 3.2
+  INCISE= 2
+-0.76944 0.50120 -0.71585  -0.72737 0.50120 -0.71585
+
+T= 3.3
+  INCISE= 2
+-0.72734 0.50120 -0.71585  -0.68526 0.50120 -0.71585
+
+T= 3.4
+  INCISE= 2
+-0.68523 0.50120 -0.71585  -0.64316 0.50120 -0.71585
+
+T= 3.5
+  INCISE= 2
+-0.64313 0.50120 -0.71585  -0.60105 0.50120 -0.71585
+
+T= 3.6
+  INCISE= 2
+-0.60102 0.50120 -0.71585  -0.55895 0.50120 -0.71585
