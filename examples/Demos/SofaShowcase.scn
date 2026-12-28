@@ -13,10 +13,11 @@
     - A machine squeezes, stretches and twists a column of rubber (hexahedral FEM, hyperelastic), colored by
       its stress.
     - A blade cuts a banner: the triangles of its mesh are split along the cut, and the loose part falls.
-    - A candle sets a sheet of paper on fire: the heat diffuses in it, and it burns where it is hot enough.
+    - A candle burns the cloth under a basket of balls: the heat diffuses in it, the burnt triangles are
+      removed from its mesh, and the balls fall through the hole into a bowl.
 
-    The ball pushes the cloth with a penalty force; the rubber, the banner and the paper touch nothing.
-    Everything else interacts through frictional contacts, and the beads are held on their cable by a sliding
+    The ball pushes the cloth with a penalty force; the rubber and the banner touch nothing. Everything else
+    interacts through contacts, most of them with friction, and the beads are held on their cable by a sliding
     constraint. A single constraint solver resolves them all as Lagrange multipliers.
 
     Units: meters, kilograms, seconds.
@@ -34,7 +35,7 @@
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint LinearMovementProjectiveConstraint OscillatorProjectiveConstraint PartialFixedProjectiveConstraint] -->
         <RequiredPlugin pluginName="Sofa.Component.Diffusion"/> <!-- Needed to use components [DiffusionFEMForceField] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Generate"/> <!-- Needed to use components [GenerateRigidMass MergePoints] -->
-        <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI MeshSampler SphereROI] -->
+        <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI MeshSampler SphereROI ValuesFromIndices] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Transform"/> <!-- Needed to use components [MathOp ROIValueMapper] -->
         <RequiredPlugin pluginName="Sofa.Component.IO.Mesh"/> <!-- Needed to use components [GridMeshCreator MeshOBJLoader MeshVTKLoader] -->
         <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
@@ -43,7 +44,7 @@
         <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear"/> <!-- Needed to use components [BarycentricMapping BeamLinearMapping IdentityMapping] -->
         <RequiredPlugin pluginName="Sofa.Component.Mapping.NonLinear"/> <!-- Needed to use components [RigidMapping] -->
         <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [DiagonalMass FEMCapacity FEMMass MeshMatrixMass NodalCapacity NodalMassDensity UniformMass] -->
-        <RequiredPlugin pluginName="Sofa.Component.MechanicalLoad"/> <!-- Needed to use components [SphereForceField SurfacePressureForceField] -->
+        <RequiredPlugin pluginName="Sofa.Component.MechanicalLoad"/> <!-- Needed to use components [PlaneForceField SphereForceField] -->
         <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [BeamFEMForceField FastTetrahedralCorotationalForceField TriangularFEMForceField TriangularFEMForceFieldOptim VonMisesStress] -->
         <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.HyperElastic"/> <!-- Needed to use components [HyperelasticityFEMForceField StableNeoHookeanMaterial] -->
         <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [FastTriangularBendingSprings RestShapeSpringsForceField TriangularBendingSprings] -->
@@ -615,80 +616,205 @@
         </Node>
     </Node>
 
-    <!-- A candle sets a sheet of paper on fire. The heat, from 0 to 0.9 where the paper is burnt, diffuses, and
-         grows by itself above 0.15, where the paper burns; it fades below. A spring does it, whose stiffness
-         (heat - 0.9) * (heat - 0.15) is negative in between. Damp patches conduct less and dry ones more, which
-         makes the edge ragged. The heat is also the texture coordinate: the paper browns, chars, glows and
-         disappears, though its mesh stays whole. A slow draught sways it. -->
-    <Node name="PaperMesh">
-        <GridMeshCreator name="grid" resolution="30 58" trianglePattern="1" scale3d="0.2 0.4 1" translation="0.125 0.2 -0.74"/>
-        <TriangleSetTopologyContainer name="triangles" src="@grid"/>
-        <MechanicalObject name="shape" src="@grid"/>
-        <SphereROI name="damp" position="@grid.position" triangles="@grid.triangles" strict="false" doUpdate="false" centers="
-            0.285 0.337 -0.74  0.290 0.261 -0.74  0.237 0.440 -0.74  0.251 0.400 -0.74  0.131 0.565 -0.74
-            0.288 0.403 -0.74  0.162 0.336 -0.74  0.281 0.412 -0.74  0.163 0.249 -0.74  0.237 0.378 -0.74
-            0.140 0.522 -0.74  0.273 0.488 -0.74  0.144 0.386 -0.74  0.281 0.414 -0.74"
-            radii="0.028 0.033 0.025 0.042 0.026 0.041 0.024 0.027 0.027 0.038 0.045 0.042 0.024 0.024"/>
-        <SphereROI name="dry" position="@grid.position" triangles="@grid.triangles" strict="false" doUpdate="false" centers="
-            0.319 0.399 -0.74  0.267 0.511 -0.74  0.291 0.522 -0.74  0.288 0.515 -0.74  0.180 0.252 -0.74
-            0.288 0.470 -0.74  0.207 0.353 -0.74  0.217 0.513 -0.74  0.270 0.247 -0.74  0.238 0.302 -0.74
-            0.157 0.375 -0.74  0.260 0.550 -0.74  0.281 0.345 -0.74  0.195 0.473 -0.74"
-            radii="0.027 0.016 0.027 0.030 0.017 0.022 0.035 0.023 0.032 0.029 0.017 0.022 0.022 0.015"/>
-        <ROIValueMapper name="conductivity" defaultValue="0.84" nbROIs="3" indices1="3305" value1="0.84" indices2="@damp.triangleIndices" value2="0.17" indices3="@dry.triangleIndices" value3="4.2"/> <!-- 3305, the last triangle, makes the list complete -->
-        <Node name="Burnt"> <MechanicalObject name="heat" template="Vec1" size="1740" translation="0.9 0 0"/> </Node> <!-- a value per node, all equal -->
-        <Node name="Ignition"> <MechanicalObject name="heat" template="Vec1" size="1740" translation="0.15 0 0"/> </Node>
+    <!-- A candle burns the floor of a basket full of balls. The floor is a cloth, held by a hoop. The heat, from 0 to
+         0.9 where the cloth is burnt, diffuses, and grows by itself above 0.15, where the cloth burns; it fades below.
+         A spring does it, whose stiffness (0.9 - heat) * (0.15 - heat) is negative in between. Damp patches conduct
+         less and dry ones more, which makes the edge ragged. The heat is also the texture coordinate: the cloth
+         browns, chars and glows. The colors of the cloth and of the flame are brighter than white, as the candle
+         is not a light: it would leave the underside of the cloth in the shade. -->
+    <Node name="BasketMesh">
+        <GridMeshCreator name="grid" resolution="25 25" trianglePattern="1" scale3d="0.33 0.33 1" rotation="-90 0 0" translation="-0.4 0.75 0.535"/>
+        <SphereROI name="round" position="@grid.position" triangles="@grid.triangles" strict="false" doUpdate="false" centers="-0.235 0.75 0.37" radii="0.162"/>
+        <SphereROI name="hoop" position="@grid.position" doUpdate="false" centers="-0.235 0.75 0.37" radii="0.156"/> <!-- it holds the nodes outside -->
+        <BoxROI name="all" position="@grid.position" triangles="@round.trianglesInROI" doUpdate="false" box="-1 0 -1  1 1 1"/>
+        <TriangleSetTopologyContainer name="triangles" position="@grid.position" triangles="@round.trianglesInROI"/>
+        <MechanicalObject name="shape" position="@grid.position"/>
+        <SphereROI name="damp" position="@grid.position" triangles="@round.trianglesInROI" strict="false" doUpdate="false" centers="-0.31 0.75 0.415  -0.1525 0.75 0.34  -0.22 0.75 0.4825  -0.28 0.75 0.2725" radii="0.033 0.039 0.03 0.036"/>
+        <SphereROI name="dry" position="@grid.position" triangles="@round.trianglesInROI" strict="false" doUpdate="false" centers="-0.265 0.75 0.43  -0.175 0.75 0.43  -0.1975 0.75 0.28  -0.34 0.75 0.34" radii="0.027 0.03 0.03 0.03"/>
+        <ROIValueMapper name="conductivity" nbROIs="3" indices1="@all.triangleIndices" value1="0.84" indices2="@damp.triangleIndices" value2="0.17" indices3="@dry.triangleIndices" value3="4.2"/>
+        <ROIValueMapper name="grip" nbROIs="2" indices1="@all.indices" value1="0" indices2="@hoop.indicesOut" value2="300"/>
+        <Node name="Burnt"> <MechanicalObject name="heat" template="Vec1" size="625" translation="0.9 0 0"/> </Node> <!-- a value per node, all equal -->
+        <Node name="Ignition"> <MechanicalObject name="heat" template="Vec1" size="625" translation="0.15 0 0"/> </Node>
     </Node>
-    <Node name="PaperHeat">
+    <Node name="BasketHeat">
         <EulerImplicitIntegrationScheme firstOrder="true" rayleighStiffness="0" rayleighMass="0"/>
         <CGLinearSolver iterations="60" tolerance="1e-6" threshold="1e-14"/>
-        <MechanicalObject name="heat" template="Vec1" size="1740"/>
-        <NodalCapacity property="3500"/>
-        <FEMCapacity template="Vec1,Vec3,Triangle" topology="@../PaperMesh/triangles" spatialState="@../PaperMesh/shape" lumping="true"/>
-        <DiffusionFEMForceField template="Vec1,Vec3,Triangle" topology="@../PaperMesh/triangles" spatialState="@../PaperMesh/shape" elementDiffusionCoefficient="@../PaperMesh/conductivity.outputValues"/>
-        <MathOp name="underBurnt" op="-" input1="@heat.position" input2="@../PaperMesh/Burnt/heat.position"/>
-        <MathOp name="overIgnition" op="-" input1="@heat.position" input2="@../PaperMesh/Ignition/heat.position"/>
-        <MathOp name="combustion" op="*" input1="@underBurnt.output" input2="@overIgnition.output"/>
+        <MechanicalObject name="heat" template="Vec1" size="625"/>
+        <NodalCapacity property="1156"/>
+        <FEMCapacity template="Vec1,Vec3,Triangle" topology="@../BasketMesh/triangles" spatialState="@../BasketMesh/shape" lumping="true"/>
+        <DiffusionFEMForceField template="Vec1,Vec3,Triangle" topology="@../BasketMesh/triangles" spatialState="@../BasketMesh/shape" elementDiffusionCoefficient="@../BasketMesh/conductivity.outputValues"/>
+        <MathOp name="underBurnt" op="-" input1="@../BasketMesh/Burnt/heat.position" input2="@heat.position"/>
+        <MathOp name="underIgnition" op="-" input1="@../BasketMesh/Ignition/heat.position" input2="@heat.position"/>
+        <MathOp name="combustion" op="*" input1="@underBurnt.output" input2="@underIgnition.output"/>
         <RestShapeSpringsForceField template="Vec1" stiffness="@combustion.output"/>
-        <LinearMovementProjectiveConstraint template="Vec1" indices="12 13 14 15 16 17" keyTimes="0 1 1e12" movements="0 0.9 0.9"/> <!-- over the candle -->
+        <LinearMovementProjectiveConstraint template="Vec1" indices="287 311 312 313 337" keyTimes="0 1 1e12" movements="0 0.9 0.9"/> <!-- over the candle -->
         <UncoupledConstraintCorrection defaultCompliance="1"/>
     </Node>
-    <Node name="Paper">
-        <EulerImplicitIntegrationScheme rayleighStiffness="0.02" rayleighMass="0.8"/>
-        <CGLinearSolver iterations="60" tolerance="1e-6" threshold="1e-12"/>
-        <TriangleSetTopologyContainer name="triangles" src="@../PaperMesh/grid"/>
-        <MechanicalObject name="nodes" src="@../PaperMesh/grid"/>
-        <UniformMass totalMass="0.02"/>
-        <TriangularFEMForceFieldOptim youngModulus="300" poissonRatio="0.3"/>
-        <FastTriangularBendingSprings bendingStiffness="4e-4"/>
-        <SurfacePressureForceField pulseMode="true" pressureLowerBound="-0.2" pressure="0.2" pressureSpeed="0.1" useTangentStiffness="false"/>
-        <BoxROI name="hem" box="0.12 0.599 -0.75  0.33 0.601 -0.73"/>
-        <FixedProjectiveConstraint indices="@hem.indices"/>
-        <UncoupledConstraintCorrection defaultCompliance="1e-3"/>
-        <Node name="Visual">
-            <OglModel name="visual" position="@../../PaperMesh/grid.position" triangles="@../../PaperMesh/grid.triangles" texcoords="@../../PaperHeat/heat.position" texturename="SofaShowcase_burning.png" color="1 1 1 1" alphaBlend="true" castshadow="0"/>
-            <IdentityMapping input="@../nodes" output="@visual"/>
+    <!-- At each step, the triangles whose three corners are burnt are removed from the mesh: the balls fall through a
+         real hole. Removing triangles renumbers the nodes: a state that holds their first numbers is renumbered with
+         them, which gives the heat of each node that is left. As for the banner, a reset does not mend the mesh: reload
+         the scene for a new cloth. -->
+    <Node name="BasketFloor">
+        <TriangleSetTopologyContainer name="triangles" position="@../BasketMesh/grid.position" triangles="@../BasketMesh/round.trianglesInROI"/>
+        <TriangleSetTopologyModifier/>
+        <Node name="Numbers"> <MechanicalObject name="first" template="Vec1" topology="@../triangles" position="@../../BasketMesh/all.indices"/> </Node>
+        <ValuesFromIndices name="heat" template="d" in="@../BasketHeat/heat.position" indices="@Numbers/first.position"/>
+        <ValuesFromIndices name="grip" template="d" in="@../BasketMesh/grip.outputValues" indices="@Numbers/first.position"/>
+        <BoxROI name="burnt" template="Vec1" position="@heat.out" triangles="@triangles.triangles" box="0.74 0 0  1 0 0"/>
+        <TopologicalChangeProcessor listening="true" useDataInputs="true" trianglesToRemove="@burnt.triangleIndices" interval="1e-9"/>
+        <Node name="Cloth">
+            <EulerImplicitIntegrationScheme rayleighStiffness="0.02" rayleighMass="0.4"/>
+            <SparseLDLSolver template="CompressedRowSparseMatrixMat3x3" parallelInverseProduct="true"/>
+            <MechanicalObject name="nodes" topology="@../triangles" position="@../../BasketMesh/grid.position"/>
+            <UniformMass totalMass="0.045"/>
+            <TriangularFEMForceFieldOptim youngModulus="40" poissonRatio="0.3"/>
+            <FastTriangularBendingSprings bendingStiffness="0.00225"/>
+            <RestShapeSpringsForceField name="hoop" stiffness="@../grip.out"/>
+            <PlaneForceField normal="0 1 0" d="0.001" stiffness="5" damping="0.1"/> <!-- the floor, for pieces that fall off -->
+            <LinearSolverConstraintCorrection/>
+            <TriangleCollisionModel name="cloth" group="18"/>
+            <Node name="Visual">
+                <OglModel name="visual" position="@../../../BasketMesh/grid.position" triangles="@../../triangles.triangles" texcoords="@../../heat.out" texturename="SofaShowcase_burning.png" color="3 2.5 1.8 1" alphaBlend="true"/>
+                <IdentityMapping input="@../nodes" output="@visual"/>
+            </Node>
         </Node>
     </Node>
-    <Node name="PaperFrame">
-        <Node name="PostLeft">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.008 0.06 0.008" translation="0.11 0 -0.74"/>
+    <!-- The balls have no friction with one another nor with the basket, and pour out of it like a liquid. They have
+         some with the bowl, or those that land would throw up those that lie there. The air slows them down, as if
+         they were very light. -->
+    <Node name="Balls">
+        <MeshOBJLoader name="ballMesh" filename="mesh/ball.obj" handleSeams="true" scale3d="0.027 0.027 0.027"/>
+        <GenerateRigidMass name="ballMass" density="182" src="@ballMesh"/>
+        <EulerImplicitIntegrationScheme rayleighStiffness="0" rayleighMass="4"/>
+        <CGLinearSolver iterations="25" tolerance="1e-12" threshold="1e-12"/>
+        <MechanicalObject name="frames" template="Rigid3" position="
+            -0.235 0.7799 0.37  0 0 0 1
+            -0.2915 0.7799 0.37  0 0 0 1
+            -0.2632 0.7799 0.3211  0 0 0 1
+            -0.2632 0.7799 0.4189  0 0 0 1
+            -0.2067 0.7799 0.3211  0 0 0 1
+            -0.2067 0.7799 0.4189  0 0 0 1
+            -0.1785 0.7799 0.37  0 0 0 1
+            -0.3197 0.7799 0.3211  0 0 0 1
+            -0.3197 0.7799 0.4189  0 0 0 1
+            -0.235 0.7799 0.2721  0 0 0 1
+            -0.235 0.7799 0.4679  0 0 0 1
+            -0.1502 0.7799 0.3211  0 0 0 1
+            -0.1502 0.7799 0.4189  0 0 0 1
+            -0.348 0.7799 0.37  0 0 0 1
+            -0.2915 0.7799 0.2721  0 0 0 1
+            -0.2915 0.7799 0.4679  0 0 0 1
+            -0.1785 0.7799 0.2721  0 0 0 1
+            -0.1785 0.7799 0.4679  0 0 0 1
+            -0.122 0.7799 0.37  0 0 0 1
+            -0.2632 0.8268 0.3863  0 0 0 1
+            -0.235 0.8268 0.3374  0 0 0 1
+            -0.2067 0.8268 0.3863  0 0 0 1
+            -0.2915 0.8268 0.3374  0 0 0 1
+            -0.235 0.8268 0.4352  0 0 0 1
+        "/>
+        <UniformMass vertexMass="@ballMass.rigidMass"/>
+        <UncoupledConstraintCorrection/>
+        <Node name="Contacts">
+            <MechanicalObject name="centers" template="Vec3" position="0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0"/>
+            <SphereCollisionModel name="balls" radius="0.027" selfCollision="true" contactResponse="FrictionContactConstraint?mu=0"/>
+            <RigidMapping input="@../frames" output="@centers" rigidIndexPerPoint="0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23" globalToLocalCoords="false"/>
+        </Node>
+        <Node name="Ball1"> <OglModel name="visual" src="@../ballMesh" color="0.93 0.36 0.52 1"/> <RigidMapping input="@../frames" output="@visual" index="0" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball2"> <OglModel name="visual" src="@../ballMesh" color="0.94 0.92 0.86 1"/> <RigidMapping input="@../frames" output="@visual" index="1" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball3"> <OglModel name="visual" src="@../ballMesh" color="0.36 0.76 0.72 1"/> <RigidMapping input="@../frames" output="@visual" index="2" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball4"> <OglModel name="visual" src="@../ballMesh" color="0.98 0.80 0.22 1"/> <RigidMapping input="@../frames" output="@visual" index="3" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball5"> <OglModel name="visual" src="@../ballMesh" color="0.98 0.80 0.22 1"/> <RigidMapping input="@../frames" output="@visual" index="4" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball6"> <OglModel name="visual" src="@../ballMesh" color="0.93 0.36 0.52 1"/> <RigidMapping input="@../frames" output="@visual" index="5" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball7"> <OglModel name="visual" src="@../ballMesh" color="0.94 0.92 0.86 1"/> <RigidMapping input="@../frames" output="@visual" index="6" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball8"> <OglModel name="visual" src="@../ballMesh" color="0.36 0.76 0.72 1"/> <RigidMapping input="@../frames" output="@visual" index="7" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball9"> <OglModel name="visual" src="@../ballMesh" color="0.36 0.76 0.72 1"/> <RigidMapping input="@../frames" output="@visual" index="8" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball10"> <OglModel name="visual" src="@../ballMesh" color="0.98 0.80 0.22 1"/> <RigidMapping input="@../frames" output="@visual" index="9" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball11"> <OglModel name="visual" src="@../ballMesh" color="0.93 0.36 0.52 1"/> <RigidMapping input="@../frames" output="@visual" index="10" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball12"> <OglModel name="visual" src="@../ballMesh" color="0.94 0.92 0.86 1"/> <RigidMapping input="@../frames" output="@visual" index="11" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball13"> <OglModel name="visual" src="@../ballMesh" color="0.94 0.92 0.86 1"/> <RigidMapping input="@../frames" output="@visual" index="12" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball14"> <OglModel name="visual" src="@../ballMesh" color="0.36 0.76 0.72 1"/> <RigidMapping input="@../frames" output="@visual" index="13" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball15"> <OglModel name="visual" src="@../ballMesh" color="0.98 0.80 0.22 1"/> <RigidMapping input="@../frames" output="@visual" index="14" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball16"> <OglModel name="visual" src="@../ballMesh" color="0.93 0.36 0.52 1"/> <RigidMapping input="@../frames" output="@visual" index="15" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball17"> <OglModel name="visual" src="@../ballMesh" color="0.93 0.36 0.52 1"/> <RigidMapping input="@../frames" output="@visual" index="16" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball18"> <OglModel name="visual" src="@../ballMesh" color="0.94 0.92 0.86 1"/> <RigidMapping input="@../frames" output="@visual" index="17" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball19"> <OglModel name="visual" src="@../ballMesh" color="0.36 0.76 0.72 1"/> <RigidMapping input="@../frames" output="@visual" index="18" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball20"> <OglModel name="visual" src="@../ballMesh" color="0.98 0.80 0.22 1"/> <RigidMapping input="@../frames" output="@visual" index="19" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball21"> <OglModel name="visual" src="@../ballMesh" color="0.98 0.80 0.22 1"/> <RigidMapping input="@../frames" output="@visual" index="20" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball22"> <OglModel name="visual" src="@../ballMesh" color="0.93 0.36 0.52 1"/> <RigidMapping input="@../frames" output="@visual" index="21" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball23"> <OglModel name="visual" src="@../ballMesh" color="0.94 0.92 0.86 1"/> <RigidMapping input="@../frames" output="@visual" index="22" globalToLocalCoords="false"/> </Node>
+        <Node name="Ball24"> <OglModel name="visual" src="@../ballMesh" color="0.36 0.76 0.72 1"/> <RigidMapping input="@../frames" output="@visual" index="23" globalToLocalCoords="false"/> </Node>
+    </Node>
+    <Node name="Basket">
+        <Node name="Wall">
+            <MeshOBJLoader name="mesh" filename="mesh/cylinder.obj" triangulate="true" scale3d="0.159 0.0126 0.159" translation="-0.235 0.744 0.37"/>
+            <BoxROI name="side" position="@mesh.position" triangles="@mesh.triangles" strict="false" doUpdate="false" box="-1 0.7455 -1  1 0.8685 1"/>
+            <Node name="Contact"> <MeshTopology position="@../mesh.position" triangles="@../side.trianglesInROI"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="wall" group="18" moving="false" simulated="false"/> </Node>
+        </Node>
+        <MeshOBJLoader name="slat" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.006 0.012 0.006"/>
+        <Node name="Slat1"> <OglModel name="visual" src="@../slat" translation="-0.0746 0.75 0.4019" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat2"> <OglModel name="visual" src="@../slat" translation="-0.0991 0.75 0.4608" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat3"> <OglModel name="visual" src="@../slat" translation="-0.1442 0.75 0.5059" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat4"> <OglModel name="visual" src="@../slat" translation="-0.2031 0.75 0.5304" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat5"> <OglModel name="visual" src="@../slat" translation="-0.2669 0.75 0.5304" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat6"> <OglModel name="visual" src="@../slat" translation="-0.3258 0.75 0.5059" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat7"> <OglModel name="visual" src="@../slat" translation="-0.3709 0.75 0.4608" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat8"> <OglModel name="visual" src="@../slat" translation="-0.3954 0.75 0.4019" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat9"> <OglModel name="visual" src="@../slat" translation="-0.3954 0.75 0.3381" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat10"> <OglModel name="visual" src="@../slat" translation="-0.3709 0.75 0.2792" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat11"> <OglModel name="visual" src="@../slat" translation="-0.3258 0.75 0.2341" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat12"> <OglModel name="visual" src="@../slat" translation="-0.2669 0.75 0.2096" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat13"> <OglModel name="visual" src="@../slat" translation="-0.2031 0.75 0.2096" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat14"> <OglModel name="visual" src="@../slat" translation="-0.1442 0.75 0.2341" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat15"> <OglModel name="visual" src="@../slat" translation="-0.0991 0.75 0.2792" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="Slat16"> <OglModel name="visual" src="@../slat" translation="-0.0746 0.75 0.3381" color="0.62 0.42 0.22 1"/> </Node>
+        <Node name="LowerHoop">
+            <MeshOBJLoader name="mesh" filename="mesh/cylinder.obj" scale3d="0.171 0.0018 0.171" translation="-0.235 0.741 0.37"/>
+            <BoxROI name="side" position="@mesh.position" quads="@mesh.quads" strict="false" doUpdate="false" box="-1 0.7413 -1  1 0.7587 1"/>
+            <Node name="Visual"> <OglModel name="visual" position="@../mesh.position" quads="@../side.quadsInROI" color="0.62 0.42 0.22 1"/> </Node>
+        </Node>
+        <Node name="UpperHoop">
+            <MeshOBJLoader name="mesh" filename="mesh/cylinder.obj" scale3d="0.171 0.0018 0.171" translation="-0.235 0.861 0.37"/>
+            <BoxROI name="side" position="@mesh.position" quads="@mesh.quads" strict="false" doUpdate="false" box="-1 0.8613 -1  1 0.8787 1"/>
+            <Node name="Visual"> <OglModel name="visual" position="@../mesh.position" quads="@../side.quadsInROI" color="0.62 0.42 0.22 1"/> </Node>
+        </Node>
+        <Node name="Post">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.087 0.012" translation="-0.4169 0 0.265"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
-        <Node name="PostRight">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.008 0.06 0.008" translation="0.34 0 -0.74"/>
+        <Node name="LowerArm">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.009 0.0048 0.009" rotation="90 60 0" translation="-0.4169 0.75 0.265"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
-        <Node name="Rod">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.008 0.023 0.008" rotation="0 0 90" translation="0.34 0.6 -0.74"/>
+        <Node name="UpperArm">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.009 0.0048 0.009" rotation="90 60 0" translation="-0.4169 0.858 0.265"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
         </Node>
-        <Node name="Candle">
-            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.011 0.0165 0.011" translation="0.225 0 -0.74"/>
+    </Node>
+    <Node name="Bowl">
+        <Node name="Inside"> <!-- the lower half of an ellipsoid, close to the inside of the glass -->
+            <MeshOBJLoader name="mesh" filename="mesh/sphere.obj" triangulate="true" scale3d="0.1958 0.15 0.1958" translation="-0.235 0.159 0.37"/>
+            <BoxROI name="half" position="@mesh.position" triangles="@mesh.triangles" strict="false" doUpdate="false" box="-1 0 -1  1 0.159 1"/>
+            <Node name="Contact"> <MeshTopology position="@../mesh.position" triangles="@../half.trianglesInROI"/> <MechanicalObject name="points"/> <TriangleCollisionModel name="bowl" group="18" moving="false" simulated="false" contactResponse="FrictionContactConstraint"/> </Node> <!-- not the response of the balls: SOFA then takes the one of the scene, with friction -->
+        </Node>
+        <Node name="Glass">
+            <MeshOBJLoader name="loader" filename="mesh/SaladBowl.obj" rotation="-90 0 0" scale3d="0.654 0.654 0.5625" translation="-0.235 0.0005 0.37"/>
+            <OglModel name="visual" src="@loader" color="0.75 0.88 0.95 0.28"/>
+        </Node>
+    </Node>
+    <Node name="Candle">
+        <Node name="Contact">
+            <RegularGridTopology n="1 20 1" min="-0.235 0.0105 0.37" max="-0.235 0.6135 0.37"/>
+            <MechanicalObject name="points"/>
+            <SphereCollisionModel name="candle" group="18" radius="0.0165" moving="false" simulated="false"/>
+        </Node>
+        <Node name="Wax">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.0165 0.0613 0.0165" translation="-0.235 0 0.37"/>
             <OglModel name="visual" src="@loader" color="0.93 0.91 0.84 1"/>
         </Node>
         <Node name="Flame">
-            <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.0065 0.018 0.0065" translation="0.225 0.183 -0.74"/>
-            <OglModel name="visual" src="@loader" color="1.0 0.72 0.15 1"/>
+            <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.0097 0.027 0.0097" translation="-0.235 0.6405 0.37"/>
+            <OglModel name="visual" src="@loader" color="4 2.6 0.5 1"/>
         </Node>
     </Node>
 </Node>
