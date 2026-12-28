@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!--
-    A showcase of SOFA: seven small experiments on one stage, simulated together.
+    A showcase of SOFA: eight small experiments on one stage, simulated together.
 
     - A cloth (triangular FEM membrane with bending springs) falls on a ball and drapes over it.
     - An armadillo (corotational tetrahedral FEM) lands on a springboard (a cantilever of beam
@@ -13,10 +13,11 @@
     - A machine squeezes, stretches and twists a column of rubber (hexahedral FEM, hyperelastic), colored by
       its stress.
     - A blade cuts a banner: the triangles of its mesh are split along the cut, and the loose part falls.
+    - A candle sets a sheet of paper on fire: the heat diffuses in it, and it burns where it is hot enough.
 
-    The ball pushes the cloth with a penalty force; the rubber and the banner touch nothing. Everything else
-    interacts through frictional contacts, and the beads are held on their cable by a sliding constraint. A
-    single constraint solver resolves them all as Lagrange multipliers.
+    The ball pushes the cloth with a penalty force; the rubber, the banner and the paper touch nothing.
+    Everything else interacts through frictional contacts, and the beads are held on their cable by a sliding
+    constraint. A single constraint solver resolves them all as Lagrange multipliers.
 
     Units: meters, kilograms, seconds.
 -->
@@ -31,16 +32,18 @@
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Correction"/> <!-- Needed to use components [LinearSolverConstraintCorrection UncoupledConstraintCorrection] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Lagrangian.Solver"/> <!-- Needed to use components [BlockGaussSeidelConstraintSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.Constraint.Projective"/> <!-- Needed to use components [FixedProjectiveConstraint LinearMovementProjectiveConstraint OscillatorProjectiveConstraint PartialFixedProjectiveConstraint] -->
+        <RequiredPlugin pluginName="Sofa.Component.Diffusion"/> <!-- Needed to use components [DiffusionFEMForceField] -->
         <RequiredPlugin pluginName="Sofa.Component.Engine.Generate"/> <!-- Needed to use components [GenerateRigidMass MergePoints] -->
-        <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI MeshSampler] -->
+        <RequiredPlugin pluginName="Sofa.Component.Engine.Select"/> <!-- Needed to use components [BoxROI MeshSampler SphereROI] -->
+        <RequiredPlugin pluginName="Sofa.Component.Engine.Transform"/> <!-- Needed to use components [MathOp ROIValueMapper] -->
         <RequiredPlugin pluginName="Sofa.Component.IO.Mesh"/> <!-- Needed to use components [GridMeshCreator MeshOBJLoader MeshVTKLoader] -->
         <RequiredPlugin pluginName="Sofa.Component.IntegrationScheme.Backward"/> <!-- Needed to use components [EulerImplicitIntegrationScheme] -->
         <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Direct"/> <!-- Needed to use components [BTDLinearSolver SparseLDLSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.LinearSolver.Iterative"/> <!-- Needed to use components [CGLinearSolver] -->
         <RequiredPlugin pluginName="Sofa.Component.Mapping.Linear"/> <!-- Needed to use components [BarycentricMapping BeamLinearMapping IdentityMapping] -->
         <RequiredPlugin pluginName="Sofa.Component.Mapping.NonLinear"/> <!-- Needed to use components [RigidMapping] -->
-        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [DiagonalMass FEMMass MeshMatrixMass NodalMassDensity UniformMass] -->
-        <RequiredPlugin pluginName="Sofa.Component.MechanicalLoad"/> <!-- Needed to use components [SphereForceField] -->
+        <RequiredPlugin pluginName="Sofa.Component.Mass"/> <!-- Needed to use components [DiagonalMass FEMCapacity FEMMass MeshMatrixMass NodalCapacity NodalMassDensity UniformMass] -->
+        <RequiredPlugin pluginName="Sofa.Component.MechanicalLoad"/> <!-- Needed to use components [SphereForceField SurfacePressureForceField] -->
         <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.Elastic"/> <!-- Needed to use components [BeamFEMForceField FastTetrahedralCorotationalForceField TriangularFEMForceField TriangularFEMForceFieldOptim VonMisesStress] -->
         <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.FEM.HyperElastic"/> <!-- Needed to use components [HyperelasticityFEMForceField StableNeoHookeanMaterial] -->
         <RequiredPlugin pluginName="Sofa.Component.SolidMechanics.Spring"/> <!-- Needed to use components [FastTriangularBendingSprings RestShapeSpringsForceField TriangularBendingSprings] -->
@@ -609,6 +612,83 @@
         <Node name="Rail">
             <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.012 0.058 0.012" rotation="0 0 90" translation="-0.37 0.628 -0.72"/>
             <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+    </Node>
+
+    <!-- A candle sets a sheet of paper on fire. The heat, from 0 to 0.9 where the paper is burnt, diffuses, and
+         grows by itself above 0.15, where the paper burns; it fades below. A spring does it, whose stiffness
+         (heat - 0.9) * (heat - 0.15) is negative in between. Damp patches conduct less and dry ones more, which
+         makes the edge ragged. The heat is also the texture coordinate: the paper browns, chars, glows and
+         disappears, though its mesh stays whole. A slow draught sways it. -->
+    <Node name="PaperMesh">
+        <GridMeshCreator name="grid" resolution="30 58" trianglePattern="1" scale3d="0.2 0.4 1" translation="0.125 0.2 -0.74"/>
+        <TriangleSetTopologyContainer name="triangles" src="@grid"/>
+        <MechanicalObject name="shape" src="@grid"/>
+        <SphereROI name="damp" position="@grid.position" triangles="@grid.triangles" strict="false" doUpdate="false" centers="
+            0.285 0.337 -0.74  0.290 0.261 -0.74  0.237 0.440 -0.74  0.251 0.400 -0.74  0.131 0.565 -0.74
+            0.288 0.403 -0.74  0.162 0.336 -0.74  0.281 0.412 -0.74  0.163 0.249 -0.74  0.237 0.378 -0.74
+            0.140 0.522 -0.74  0.273 0.488 -0.74  0.144 0.386 -0.74  0.281 0.414 -0.74"
+            radii="0.028 0.033 0.025 0.042 0.026 0.041 0.024 0.027 0.027 0.038 0.045 0.042 0.024 0.024"/>
+        <SphereROI name="dry" position="@grid.position" triangles="@grid.triangles" strict="false" doUpdate="false" centers="
+            0.319 0.399 -0.74  0.267 0.511 -0.74  0.291 0.522 -0.74  0.288 0.515 -0.74  0.180 0.252 -0.74
+            0.288 0.470 -0.74  0.207 0.353 -0.74  0.217 0.513 -0.74  0.270 0.247 -0.74  0.238 0.302 -0.74
+            0.157 0.375 -0.74  0.260 0.550 -0.74  0.281 0.345 -0.74  0.195 0.473 -0.74"
+            radii="0.027 0.016 0.027 0.030 0.017 0.022 0.035 0.023 0.032 0.029 0.017 0.022 0.022 0.015"/>
+        <ROIValueMapper name="conductivity" defaultValue="0.84" nbROIs="3" indices1="3305" value1="0.84" indices2="@damp.triangleIndices" value2="0.17" indices3="@dry.triangleIndices" value3="4.2"/> <!-- 3305, the last triangle, makes the list complete -->
+        <Node name="Burnt"> <MechanicalObject name="heat" template="Vec1" size="1740" translation="0.9 0 0"/> </Node> <!-- a value per node, all equal -->
+        <Node name="Ignition"> <MechanicalObject name="heat" template="Vec1" size="1740" translation="0.15 0 0"/> </Node>
+    </Node>
+    <Node name="PaperHeat">
+        <EulerImplicitIntegrationScheme firstOrder="true" rayleighStiffness="0" rayleighMass="0"/>
+        <CGLinearSolver iterations="60" tolerance="1e-6" threshold="1e-14"/>
+        <MechanicalObject name="heat" template="Vec1" size="1740"/>
+        <NodalCapacity property="3500"/>
+        <FEMCapacity template="Vec1,Vec3,Triangle" topology="@../PaperMesh/triangles" spatialState="@../PaperMesh/shape" lumping="true"/>
+        <DiffusionFEMForceField template="Vec1,Vec3,Triangle" topology="@../PaperMesh/triangles" spatialState="@../PaperMesh/shape" elementDiffusionCoefficient="@../PaperMesh/conductivity.outputValues"/>
+        <MathOp name="underBurnt" op="-" input1="@heat.position" input2="@../PaperMesh/Burnt/heat.position"/>
+        <MathOp name="overIgnition" op="-" input1="@heat.position" input2="@../PaperMesh/Ignition/heat.position"/>
+        <MathOp name="combustion" op="*" input1="@underBurnt.output" input2="@overIgnition.output"/>
+        <RestShapeSpringsForceField template="Vec1" stiffness="@combustion.output"/>
+        <LinearMovementProjectiveConstraint template="Vec1" indices="12 13 14 15 16 17" keyTimes="0 1 1e12" movements="0 0.9 0.9"/> <!-- over the candle -->
+        <UncoupledConstraintCorrection defaultCompliance="1"/>
+    </Node>
+    <Node name="Paper">
+        <EulerImplicitIntegrationScheme rayleighStiffness="0.02" rayleighMass="0.8"/>
+        <CGLinearSolver iterations="60" tolerance="1e-6" threshold="1e-12"/>
+        <TriangleSetTopologyContainer name="triangles" src="@../PaperMesh/grid"/>
+        <MechanicalObject name="nodes" src="@../PaperMesh/grid"/>
+        <UniformMass totalMass="0.02"/>
+        <TriangularFEMForceFieldOptim youngModulus="300" poissonRatio="0.3"/>
+        <FastTriangularBendingSprings bendingStiffness="4e-4"/>
+        <SurfacePressureForceField pulseMode="true" pressureLowerBound="-0.2" pressure="0.2" pressureSpeed="0.1" useTangentStiffness="false"/>
+        <BoxROI name="hem" box="0.12 0.599 -0.75  0.33 0.601 -0.73"/>
+        <FixedProjectiveConstraint indices="@hem.indices"/>
+        <UncoupledConstraintCorrection defaultCompliance="1e-3"/>
+        <Node name="Visual">
+            <OglModel name="visual" position="@../../PaperMesh/grid.position" triangles="@../../PaperMesh/grid.triangles" texcoords="@../../PaperHeat/heat.position" texturename="SofaShowcase_burning.png" color="1 1 1 1" alphaBlend="true" castshadow="0"/>
+            <IdentityMapping input="@../nodes" output="@visual"/>
+        </Node>
+    </Node>
+    <Node name="PaperFrame">
+        <Node name="PostLeft">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.008 0.06 0.008" translation="0.11 0 -0.74"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="PostRight">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.008 0.06 0.008" translation="0.34 0 -0.74"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="Rod">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.008 0.023 0.008" rotation="0 0 90" translation="0.34 0.6 -0.74"/>
+            <OglModel name="visual" src="@loader" color="0.25 0.27 0.30 1"/>
+        </Node>
+        <Node name="Candle">
+            <MeshOBJLoader name="loader" filename="mesh/cylinder.obj" handleSeams="true" scale3d="0.011 0.0165 0.011" translation="0.225 0 -0.74"/>
+            <OglModel name="visual" src="@loader" color="0.93 0.91 0.84 1"/>
+        </Node>
+        <Node name="Flame">
+            <MeshOBJLoader name="loader" filename="mesh/sphere.obj" scale3d="0.0065 0.018 0.0065" translation="0.225 0.183 -0.74"/>
+            <OglModel name="visual" src="@loader" color="1.0 0.72 0.15 1"/>
         </Node>
     </Node>
 </Node>
