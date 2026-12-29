@@ -30,6 +30,8 @@
 #include <sofa/defaulttype/VecTypes.h>
 #include <sofa/type/vector.h>
 
+#include <type_traits>
+
 
 namespace sofa::component::mapping::linear
 {
@@ -42,6 +44,13 @@ class BarycentricMapping : public LinearMapping<TIn, TOut>
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(BarycentricMapping,TIn,TOut),
                SOFA_TEMPLATE2(LinearMapping, TIn, TOut));
+
+    /// The mapping to rigid frames is not linear: the orientations of the frames depend
+    /// non-linearly on the positions of the input, and their Jacobian changes with these positions.
+    bool isLinear() const override
+    {
+        return std::is_same_v<typename TOut::Coord, typename TOut::Deriv>;
+    }
 
     typedef TIn In;
     typedef TOut Out;

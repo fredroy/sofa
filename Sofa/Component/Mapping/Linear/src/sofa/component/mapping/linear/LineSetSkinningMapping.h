@@ -29,19 +29,26 @@
 
 
 #include <vector>
-#include <sofa/component/mapping/linear/LinearMapping.h>
+#include <sofa/core/Mapping.h>
 
 
 namespace sofa::component::mapping::linear
 {
 
+/**
+ * Skinning of points on the lines of a topology, whose vertices are rigid frames.
+ *
+ * The positions of the mapped points depend on the orientations of the frames, so the mapping is
+ * not linear (BaseMapping::isLinear): its Jacobian changes with the rotations. Its geometric
+ * stiffness is not computed.
+ */
 template <class TIn, class TOut>
-class LineSetSkinningMapping : public LinearMapping<TIn, TOut>
+class LineSetSkinningMapping : public core::Mapping<TIn, TOut>
 {
 public:
-    SOFA_CLASS(SOFA_TEMPLATE2(LineSetSkinningMapping,TIn,TOut), SOFA_TEMPLATE2(LinearMapping,TIn,TOut));
+    SOFA_CLASS(SOFA_TEMPLATE2(LineSetSkinningMapping,TIn,TOut), SOFA_TEMPLATE2(core::Mapping,TIn,TOut));
 
-    typedef LinearMapping<TIn, TOut> Inherit;
+    typedef core::Mapping<TIn, TOut> Inherit;
     typedef TIn In;
     typedef TOut Out;
 

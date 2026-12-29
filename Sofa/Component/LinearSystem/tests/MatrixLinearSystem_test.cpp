@@ -37,6 +37,9 @@
 #include <sofa/core/behavior/MultiVec.h>
 #include <sofa/testing/NumericTest.h>
 
+#include <sofa/component/mapping/linear/BeamLinearMapping.h>
+#include <sofa/component/mass/UniformMass.h>
+
 TEST(LinearSystem, MatrixSystem_noContext)
 {
     using MatrixType = sofa::linearalgebra::CompressedRowSparseMatrix<SReal>;
@@ -553,5 +556,182 @@ TEST(LinearSystem, MatrixSystem_componentsReplacedBetweenAssemblies)
         ASSERT_EQ(linearSystem->getSystemMatrix()->element(0, 0), static_cast<SReal>(i));
 
         root->removeObject(forceField);
+    }
+}
+
+namespace
+{
+
+/// Configure a mapping from a Rigid3 state to a Vec3 state, whose jacobian depends on the
+/// orientations of the frames
+template<class TMapping>
+struct RigidMappingSetup;
+
+template<>
+struct RigidMappingSetup<sofa::component::mapping::linear::BeamLinearMapping<sofa::defaulttype::Rigid3Types, sofa::defaulttype::Vec3Types> >
+{
+    static sofa::type::vector<sofa::defaulttype::Rigid3Types::Coord> frames()
+    {
+        return {
+            sofa::defaulttype::Rigid3Types::Coord(sofa::type::Vec3{0, 0, 0}, sofa::type::Quat<SReal>::identity()),
+            sofa::defaulttype::Rigid3Types::Coord(sofa::type::Vec3{1, 0, 0}, sofa::type::Quat<SReal>::identity())
+        };
+    }
+    static sofa::type::vector<sofa::type::Vec3> points()
+    {
+        return { {0.25, 0.2, 0}, {0.5, -0.1, 0.3}, {0.75, 0, -0.2} };
+    }
+};
+
+/**
+ * A Vec3 state, with a mass, mapped from a Rigid3 state. The mapped mass matrix is projected onto
+ * the Rigid3 state.
+ */
+template<class TMapping>
+struct RigidMappedMassScene
+{
+    using MatrixType = sofa::linearalgebra::CompressedRowSparseMatrix<SReal>;
+    using MatrixSystem = sofa::component::linearsystem::MatrixLinearSystem<MatrixType, sofa::linearalgebra::FullVector<SReal> >;
+    using Setup = RigidMappingSetup<TMapping>;
+
+    sofa::simulation::Node::SPtr root;
+    typename MatrixSystem::SPtr linearSystem;
+    typename sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Rigid3Types>::SPtr frames;
+    typename TMapping::SPtr mapping;
+    sofa::core::MechanicalParams mparams;
+
+    RigidMappedMassScene()
+    {
+        root = sofa::core::objectmodel::New<sofa::simulation::Node>("root");
+
+        linearSystem = sofa::core::objectmodel::New<MatrixSystem>();
+        root->addObject(linearSystem);
+
+        frames = sofa::core::objectmodel::New<sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Rigid3Types> >();
+        root->addObject(frames);
+        {
+            const auto initialFrames = Setup::frames();
+            frames->resize(initialFrames.size());
+            auto x = frames->writePositions();
+            for (std::size_t i = 0; i < initialFrames.size(); ++i)
+            {
+                x[i] = initialFrames[i];
+            }
+        }
+
+        const auto child = root->createChild("mapped");
+
+        const auto points = sofa::core::objectmodel::New<sofa::component::statecontainer::MechanicalObject<sofa::defaulttype::Vec3Types> >();
+        child->addObject(points);
+        {
+            const auto initialPoints = Setup::points();
+            points->resize(initialPoints.size());
+            auto x = points->writePositions();
+            for (std::size_t i = 0; i < initialPoints.size(); ++i)
+            {
+                x[i] = initialPoints[i];
+            }
+        }
+
+        mapping = sofa::core::objectmodel::New<TMapping>();
+        mapping->setModels(frames.get(), points.get());
+        child->addObject(mapping);
+
+        const auto mass = sofa::core::objectmodel::New<sofa::component::mass::UniformMass<sofa::defaulttype::Vec3Types> >();
+        mass->d_vertexMass.setValue(2_sreal);
+        child->addObject(mass);
+
+        mparams = *sofa::core::MechanicalParams::defaultInstance();
+        mparams.setMFactor(1_sreal);
+        mparams.setBFactor(0_sreal);
+        mparams.setKFactor(0_sreal);
+
+        root->init(&mparams);
+    }
+
+    /// Apply the same rotation to all the frames (centers and orientations), and update the mapped state
+    void rotateFrames(const sofa::type::Quat<SReal>& rotation)
+    {
+        {
+            auto x = frames->writePositions();
+            for (auto& frame : x)
+            {
+                frame.getCenter() = rotation.rotate(frame.getCenter());
+                frame.getOrientation() = rotation * frame.getOrientation();
+            }
+        }
+        static_cast<sofa::core::BaseMapping*>(mapping.get())->apply(&mparams, sofa::core::vec_id::write_access::position, sofa::core::vec_id::read_access::position);
+    }
+
+    sofa::linearalgebra::FullMatrix<SReal> assemble()
+    {
+        linearSystem->buildSystemMatrix(&mparams);
+        const MatrixType* matrix = linearSystem->getSystemMatrix();
+        sofa::linearalgebra::FullMatrix<SReal> result(matrix->rowSize(), matrix->colSize());
+        for (sofa::SignedIndex i = 0; i < matrix->rowSize(); ++i)
+        {
+            for (sofa::SignedIndex j = 0; j < matrix->colSize(); ++j)
+            {
+                result.set(i, j, matrix->element(i, j));
+            }
+        }
+        return result;
+    }
+};
+
+template<class TMapping>
+struct LinearSystemRigidMappedMass : public sofa::testing::BaseTest {};
+
+using RigidMappings = ::testing::Types<
+    sofa::component::mapping::linear::BeamLinearMapping<sofa::defaulttype::Rigid3Types, sofa::defaulttype::Vec3Types>
+>;
+TYPED_TEST_SUITE(LinearSystemRigidMappedMass, RigidMappings);
+
+}
+
+/**
+ * The jacobian of a mapping from a Rigid3 state depends on the orientations. The mass projected on the frames must follow the rotation of the frames.
+ */
+TYPED_TEST(LinearSystemRigidMappedMass, massFollowsRotation)
+{
+    const auto rotation = sofa::type::Quat<SReal>::createFromRotationVector(sofa::type::Vec3{1, 1, 0}.normalized());
+
+    // the mapped mass is assembled before and after the rotation. It is assembled several times
+    // before the rotation, as in a simulation, so that any pre-computation has settled.
+    RigidMappedMassScene<TypeParam> rotated;
+    rotated.assemble();
+    const auto beforeRotation = rotated.assemble();
+    rotated.rotateFrames(rotation);
+    const auto afterRotation = rotated.assemble();
+
+    // the mapped mass is assembled for the first time after the rotation: J^T M J with J at the
+    // new orientations
+    RigidMappedMassScene<TypeParam> reference;
+    reference.rotateFrames(rotation);
+    const auto expected = reference.assemble();
+
+    ASSERT_EQ(afterRotation.rowSize(), expected.rowSize());
+    ASSERT_EQ(afterRotation.colSize(), expected.colSize());
+    ASSERT_EQ(beforeRotation.rowSize(), expected.rowSize());
+
+    // make sure the test is meaningful: the projected mass depends on the orientations
+    SReal maxDifferenceWithRotation = 0;
+    for (sofa::SignedIndex i = 0; i < expected.rowSize(); ++i)
+    {
+        for (sofa::SignedIndex j = 0; j < expected.colSize(); ++j)
+        {
+            maxDifferenceWithRotation = std::max(maxDifferenceWithRotation,
+                std::abs(beforeRotation.element(i, j) - expected.element(i, j)));
+        }
+    }
+    ASSERT_GT(maxDifferenceWithRotation, 1e-2_sreal);
+
+    for (sofa::SignedIndex i = 0; i < expected.rowSize(); ++i)
+    {
+        for (sofa::SignedIndex j = 0; j < expected.colSize(); ++j)
+        {
+            EXPECT_NEAR(afterRotation.element(i, j), expected.element(i, j), 1e-10_sreal)
+                << "with i = " << i << " and j = " << j;
+        }
     }
 }

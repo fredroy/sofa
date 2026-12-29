@@ -13,6 +13,7 @@ target_link_libraries(${PROJECT_NAME} Sofa.Testing
     Sofa.Component.LinearSystem
     Sofa.Component.StateContainer
     Sofa.Component.Mapping.Linear
+    Sofa.Component.Mass
     Sofa.Component.SolidMechanics.Spring
     Sofa.Simulation.Graph
 )

@@ -27,17 +27,24 @@
 #include <sofa/core/behavior/MechanicalState.h>
 #include <sofa/defaulttype/RigidTypes.h>
 #include <vector>
-#include <sofa/component/mapping/linear/LinearMapping.h>
+#include <sofa/core/Mapping.h>
 
 namespace sofa::component::mapping::linear
 {
 
+/**
+ * Maps circles of points around rigid frames, to create a tube around a line of frames.
+ *
+ * The positions of the mapped points depend on the orientations of the frames, so the mapping is
+ * not linear (BaseMapping::isLinear): its Jacobian changes with the rotations. Its geometric
+ * stiffness is not computed.
+ */
 template <class TIn, class TOut>
-class TubularMapping : public LinearMapping<TIn, TOut>
+class TubularMapping : public core::Mapping<TIn, TOut>
 {
 public:
-    SOFA_CLASS(SOFA_TEMPLATE2(TubularMapping,TIn,TOut), SOFA_TEMPLATE2(LinearMapping,TIn,TOut));
-    typedef LinearMapping<TIn, TOut> Inherit;
+    SOFA_CLASS(SOFA_TEMPLATE2(TubularMapping,TIn,TOut), SOFA_TEMPLATE2(core::Mapping,TIn,TOut));
+    typedef core::Mapping<TIn, TOut> Inherit;
     typedef typename Inherit::In In;
     typedef typename Inherit::Out Out;
 

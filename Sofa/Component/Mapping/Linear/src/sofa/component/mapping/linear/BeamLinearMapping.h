@@ -32,20 +32,27 @@
 #include <vector>
 
 #include <memory>
-#include <sofa/component/mapping/linear/LinearMapping.h>
+#include <sofa/core/Mapping.h>
 
 
 namespace sofa::component::mapping::linear
 {
 
+/**
+ * Maps points on a chain of beams, by interpolation of the rigid frames of their extremities.
+ *
+ * The positions of the mapped points depend on the orientations of the frames, so the mapping is
+ * not linear (BaseMapping::isLinear): its Jacobian changes with the rotations. Its geometric
+ * stiffness is not computed.
+ */
 template <class TIn, class TOut>
-class BeamLinearMapping : public LinearMapping<TIn, TOut>
+class BeamLinearMapping : public core::Mapping<TIn, TOut>
 {
 public:
     SOFA_CLASS(SOFA_TEMPLATE2(BeamLinearMapping,TIn,TOut),
-        SOFA_TEMPLATE2(LinearMapping,TIn,TOut));
+        SOFA_TEMPLATE2(core::Mapping,TIn,TOut));
 
-    typedef LinearMapping<TIn, TOut> Inherit;
+    typedef core::Mapping<TIn, TOut> Inherit;
     typedef TIn In;
     typedef TOut Out;
     typedef Out OutDataTypes;
