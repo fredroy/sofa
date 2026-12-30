@@ -20,6 +20,7 @@
 * Contact information: contact@sofa-framework.org                             *
 ******************************************************************************/
 #include <sofa/component/linearsystem/MatrixProjectionMethod.inl>
+#include <sofa/component/linearsystem/ConstantSparsityProjectionMethod.h>
 #include <sofa/component/linearsystem/MatrixLinearSystem.h>
 #include <sofa/Modules.h>
 #include <sofa/core/Mapping.inl>
@@ -244,7 +245,10 @@ public:
     using In = sofa::defaulttype::Vec1Types;
     using Out = sofa::defaulttype::Vec3Types;
 
-    static SReal mode(const std::size_t row, const std::size_t i)
+    /// Number of times a Jacobian matrix has been computed
+    inline static int nbJacobians = 0;
+
+    [[nodiscard]] virtual SReal mode(const std::size_t row, const std::size_t i) const
     {
         return std::cos(0.37 * static_cast<SReal>(row + 1) * static_cast<SReal>(i + 1));
     }
@@ -285,6 +289,7 @@ public:
     }
     void applyJT(const sofa::core::ConstraintParams*, sofa::Data<In::MatrixDeriv>& dOut, const sofa::Data<Out::MatrixDeriv>& dIn) override
     {
+        ++nbJacobians;
         auto out = sofa::helper::getWriteAccessor(dOut);
         const auto& in = dIn.getValue();
         const std::size_t nbModes = this->fromModel->getSize();
@@ -299,21 +304,35 @@ public:
                     In::Deriv value;
                     for (std::size_t d = 0; d < 3; ++d)
                         value[0] += mode(3 * colIt.index() + d, i) * colIt.val()[d];
-                    o.addCol(i, value);
+                    if (value[0] != 0_sreal)
+                        o.addCol(i, value);
                 }
             }
         }
     }
 };
 
+/// Each mapped DoF depends on a single parent DoF. The Jacobian matrix is sparse.
+class SingleModeMapping : public ModesMapping
+{
+public:
+    SOFA_CLASS(SingleModeMapping, ModesMapping);
+
+    [[nodiscard]] SReal mode(const std::size_t row, const std::size_t i) const override
+    {
+        return (row / 3) % this->fromModel->getSize() == i ? ModesMapping::mode(row, i) : 0_sreal;
+    }
+};
+
 /**
  * Two sets of points, each one depending on a few modes. The scene contains:
  * - contributions on a single mapped state
- * - contributions on a pair of states with full Jacobians
- * - contributions on a pair of states where only one Jacobian is full
+ * - contributions on a pair of mapped states
+ * - contributions on a pair of states where only one state is mapped
  * Some of the points do not have any contribution.
  */
-void createSceneWithFullJacobians(const Node::SPtr& root)
+template<class TMapping>
+void createSceneWithModes(const Node::SPtr& root)
 {
     static const std::string points = "0 0 0  1 0 0  2 1 0  3 1 1  4 0 1";
 
@@ -325,7 +344,7 @@ void createSceneWithFullJacobians(const Node::SPtr& root)
         const auto mapped = createChild(modes, "points");
         createObject(mapped, "MechanicalObject", {{"name", "dofs"}, {"template", "Vec3"}, {"position", points}});
 
-        const auto mapping = core::objectmodel::New<ModesMapping>();
+        const auto mapping = core::objectmodel::New<TMapping>();
         mapping->setModels(
             dynamic_cast<core::State<defaulttype::Vec1Types>*>(modes->getMechanicalState()),
             dynamic_cast<core::State<defaulttype::Vec3Types>*>(mapped->getMechanicalState()));
@@ -344,6 +363,10 @@ void createSceneWithFullJacobians(const Node::SPtr& root)
     addSpring("particles", "modes1/points", "particles", "4 0 60 0 1  2 1 40 0 1");
 }
 
+void createSceneWithFullJacobians(const Node::SPtr& root) { createSceneWithModes<ModesMapping>(root); }
+
+void createSceneWithSparseJacobians(const Node::SPtr& root) { createSceneWithModes<SingleModeMapping>(root); }
+
 void loadPlugins()
 {
     for (const std::string& plugin : std::initializer_list<std::string>{
@@ -354,9 +377,11 @@ void loadPlugins()
     }
 }
 
-/// Assemble the matrix several times: some algorithms are different after the first assembly
+/// Assemble the matrix several times: some algorithms are different after the first assembly.
+/// changeScene is called before each assembly except the first one, with its index.
 std::vector<ReferenceMatrix> assemble(const std::function<void(const Node::SPtr&)>& create,
-    const std::string& linearSystem, const std::string& globalMatrix, const MatrixChoice& choice)
+    const std::string& linearSystem, const std::string& globalMatrix, const MatrixChoice& choice,
+    const std::function<void(const Node::SPtr&, std::size_t)>& changeScene = {})
 {
     loadPlugins();
 
@@ -387,8 +412,13 @@ std::vector<ReferenceMatrix> assemble(const std::function<void(const Node::SPtr&
     auto* system = dynamic_cast<core::behavior::BaseMatrixLinearSystem*>(systemObject.get());
 
     std::vector<ReferenceMatrix> results(3);
-    for (auto& result : results)
+    for (std::size_t assembly = 0; assembly < results.size(); ++assembly)
     {
+        if (changeScene && assembly > 0)
+        {
+            changeScene(root, assembly);
+        }
+
         sofa::type::vector<core::behavior::BaseForceField*> forceFields;
         root->getTreeObjects<core::behavior::BaseForceField>(&forceFields);
         for (auto* forceField : forceFields)
@@ -398,6 +428,7 @@ std::vector<ReferenceMatrix> assemble(const std::function<void(const Node::SPtr&
 
         system->buildSystemMatrix(&mparams);
         const auto* matrix = system->getSystemBaseMatrix();
+        auto& result = results[assembly];
         result.resize(matrix->rowSize(), matrix->colSize());
         for (BaseMatrix::Index i = 0; i < matrix->rowSize(); ++i)
         {
@@ -560,19 +591,26 @@ TEST(MappedMatrixTypeFullJacobians, productCanBeOverridden)
     EXPECT_GT(CustomProjectionMethod::nbProjectionsWithFullJacobians, 0);
 }
 
+/// The Jacobians are considered constant
+template<class TMethod>
+MatrixChoice constantJacobians()
+{
+    return { "", [](auto* a, auto* b)
+    {
+        const auto method = core::objectmodel::New<TMethod>();
+        method->setPairStates({a, b});
+        method->d_areJacobiansConstant.setValue(true);
+        return core::behavior::StateAccessor::SPtr(method);
+    }};
+}
+
 template<class TMatrix>
 void compareConstantJacobians()
 {
     const auto expected = assemble(createSceneWithFullJacobians, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
         explicitProjectionMethod<Triplets>());
     const auto actual = assemble(createSceneWithFullJacobians, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
-        {"", [](auto* a, auto* b)
-        {
-            const auto method = core::objectmodel::New<component::linearsystem::MatrixProjectionMethod<TMatrix>>();
-            method->setPairStates({a, b});
-            method->d_areJacobiansConstant.setValue(true);
-            return core::behavior::StateAccessor::SPtr(method);
-        }});
+        constantJacobians<component::linearsystem::MatrixProjectionMethod<TMatrix> >());
     expectSameMatrices(expected, actual);
 }
 
@@ -582,6 +620,75 @@ TEST(MappedMatrixTypeFullJacobians, constantJacobians)
     compareConstantJacobians<linearalgebra::CompressedRowSparseMatrix<type::Mat<3, 3, SReal> > >();
     compareConstantJacobians<FullMatrix<SReal> >();
 }
+
+class ConstantJacobians : public ::testing::TestWithParam<MappedMatrixTypeParameters> {};
+
+/// The Jacobians are computed only for the DoFs which have a contribution. They must be completed if
+/// a contribution is added on another DoF after the first assembly.
+TEST_P(ConstantJacobians, contributionsOnNewDoFs)
+{
+    const auto addSprings = [](const Node::SPtr& root, const std::size_t assembly)
+    {
+        const auto setSprings = [&root](const std::string& name, const std::string& springs)
+        {
+            root->getObject(name)->findData("spring")->read(springs);
+        };
+        if (assembly == 1)
+        {
+            setSprings("internal", "0 1 100 0 0.5  1 3 50 0 0.3  0 2 30 0 0.2");
+            // a new DoF for the first state only
+            setSprings("coupling", "0 4 80 0 1  3 2 70 0 1  1 4 20 0 1");
+            setSprings("particles", "4 0 60 0 1  2 1 40 0 1  0 1 10 0 1");
+        }
+        else
+        {
+            // a new DoF for the second state only
+            setSprings("coupling", "0 4 80 0 1  3 2 70 0 1  1 4 20 0 1  0 1 90 0 1");
+        }
+    };
+
+    for (const bool areFull : {true, false})
+    {
+        SCOPED_TRACE(areFull ? "full Jacobians" : "sparse Jacobians");
+        const auto scene = areFull ? createSceneWithFullJacobians : createSceneWithSparseJacobians;
+        const auto expected = assemble(scene, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
+            explicitProjectionMethod<Triplets>(), addSprings);
+        const auto actual = assemble(scene, "MatrixLinearSystem", "CompressedRowSparseMatrixd",
+            GetParam().choice, addSprings);
+        expectSameMatrices(expected, actual);
+    }
+}
+
+/// The points without any contribution must not be a reason to compute the Jacobians again
+TEST_P(ConstantJacobians, computedOnlyOnce)
+{
+    for (const bool areFull : {true, false})
+    {
+        SCOPED_TRACE(areFull ? "full Jacobians" : "sparse Jacobians");
+        const auto scene = areFull ? createSceneWithFullJacobians : createSceneWithSparseJacobians;
+        ModesMapping::nbJacobians = 0;
+        int nbJacobiansInFirstAssembly = 0;
+        assemble(scene, "MatrixLinearSystem", "CompressedRowSparseMatrixd", GetParam().choice,
+            [&](const Node::SPtr&, const std::size_t assembly)
+            {
+                if (assembly == 1)
+                {
+                    nbJacobiansInFirstAssembly = ModesMapping::nbJacobians;
+                }
+            });
+        EXPECT_GT(nbJacobiansInFirstAssembly, 0);
+        EXPECT_EQ(ModesMapping::nbJacobians, nbJacobiansInFirstAssembly);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(MatrixProjectionMethod, ConstantJacobians,
+    ::testing::Values(
+        MappedMatrixTypeParameters{"ScalarCRS", constantJacobians<component::linearsystem::MatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<SReal> > >()},
+        MappedMatrixTypeParameters{"BlockCRS", constantJacobians<component::linearsystem::MatrixProjectionMethod<linearalgebra::CompressedRowSparseMatrix<type::Mat<3, 3, SReal> > > >()},
+        MappedMatrixTypeParameters{"FullMatrix", constantJacobians<component::linearsystem::MatrixProjectionMethod<FullMatrix<SReal> > >()},
+        MappedMatrixTypeParameters{"NotABaseMatrix", constantJacobians<component::linearsystem::MatrixProjectionMethod<Triplets> >()},
+        MappedMatrixTypeParameters{"ConstantSparsity", constantJacobians<component::linearsystem::ConstantSparsityProjectionMethod<linearalgebra::CompressedRowSparseMatrix<SReal> > >()}),
+    [](const auto& info) { return info.param.name; });
 
 /// The Jacobian is sparse during the first assembly, and mostly full after. The last parent DoF never has any influence.
 class DensifyingMapping : public ModesMapping

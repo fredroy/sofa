@@ -65,6 +65,9 @@ public:
      * Compute (or reuse, if they are constant) the mapping Jacobians required to project
      * the matrix.
      *
+     * The Jacobians are computed only for the DoFs referenced by the matrix. The constant ones are
+     * computed again if the matrix references another DoF.
+     *
      * @return false if the matrix to project references a DoF that does not exist in its
      * mechanical states. The matrix cannot be projected in this case.
      */
@@ -74,7 +77,7 @@ public:
 
     void reinit() override;
 
-    Data<bool> d_areJacobiansConstant; ///< True if mapping jacobians are considered constant over time. They are computed only the first time.
+    Data<bool> d_areJacobiansConstant; ///< True if mapping jacobians are considered constant over time. They are computed only the first time, and when a contribution is added on a DoF which did not have any.
 
 protected:
     explicit MatrixProjectionMethod(const PairMechanicalStates& states);
@@ -136,9 +139,17 @@ protected:
      */
     std::optional<simulation::MappingJacobians<JacobianMatrix>> computeJacobiansFrom(core::behavior::BaseMechanicalState* mstate, const core::MechanicalParams* mparams, const simulation::MappingGraph& mappingGraph, Storage& matrix, AffectedSide side);
 
+    /// Return true if the matrix references a DoF for which m_mappingJacobians has not been
+    /// computed. The matrix must be finalized.
+    bool isAnyJacobianMissing(const Storage& matrix) const;
+
     core::objectmodel::BaseContext* getSolveContext();
 
     std::optional<sofa::type::fixed_array<simulation::MappingJacobians<JacobianMatrix>, 2>> m_mappingJacobians;
+
+    /// For each row, and for each column, of the matrix to project: true if m_mappingJacobians has
+    /// been computed for the corresponding DoF
+    std::array<std::vector<bool>, 2> m_hasJacobian;
 
     /// Dense copies of the full Jacobians. They have the same lifetime as m_mappingJacobians: they
     /// are computed only once if the Jacobians are constant.

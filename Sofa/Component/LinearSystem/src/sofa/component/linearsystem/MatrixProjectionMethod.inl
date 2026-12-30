@@ -38,7 +38,7 @@ MatrixProjectionMethod<TMatrix>::~MatrixProjectionMethod() = default;
 
 template <class TMatrix>
 MatrixProjectionMethod<TMatrix>::MatrixProjectionMethod()
-    : d_areJacobiansConstant(initData(&d_areJacobiansConstant, false, "areJacobiansConstant", "True if mapping jacobians are considered constant over time. They are computed only the first time."))
+    : d_areJacobiansConstant(initData(&d_areJacobiansConstant, false, "areJacobiansConstant", "True if mapping jacobians are considered constant over time. They are computed only the first time, and when a contribution is added on a DoF which did not have any."))
 {}
 
 template <class TMatrix>
@@ -78,6 +78,19 @@ bool MatrixProjectionMethod<TMatrix>::computeMatrixJacobians(
     const core::MechanicalParams* mparams, const simulation::MappingGraph& mappingGraph,
     Storage& matrixToProject)
 {
+    if (m_mappingJacobians.has_value() && d_areJacobiansConstant.getValue())
+    {
+        Traits::finalize(matrixToProject);
+        if (isAnyJacobianMissing(matrixToProject))
+        {
+            msg_info() << "A contribution has been added on a DoF which did not have any: the constant "
+                "Jacobians are computed again";
+
+            // also invalidates everything that has been deduced from the Jacobians
+            this->reinit();
+        }
+    }
+
     if (!m_mappingJacobians.has_value() || !d_areJacobiansConstant.getValue())
     {
         m_compactJacobians.clear();
@@ -309,6 +322,22 @@ auto MatrixProjectionMethod<TMatrix>::identifyAffectedDoFs(
 }
 
 template <class TMatrix>
+bool MatrixProjectionMethod<TMatrix>::isAnyJacobianMissing(const Storage& matrix) const
+{
+    bool isAnyMissing = false;
+    const auto check = [&isAnyMissing](const std::vector<bool>& hasJacobian, const sofa::SignedIndex index)
+    {
+        const auto id = static_cast<std::size_t>(index);
+        isAnyMissing |= id >= hasJacobian.size() || !hasJacobian[id];
+    };
+
+    Traits::visitRows(matrix, [&](const sofa::SignedIndex row) { check(m_hasJacobian[0], row); });
+    Traits::visitColumns(matrix, [&](const sofa::SignedIndex col) { check(m_hasJacobian[1], col); });
+
+    return isAnyMissing;
+}
+
+template <class TMatrix>
 auto MatrixProjectionMethod<TMatrix>::computeJacobiansFrom(
     core::behavior::BaseMechanicalState* mstate, const core::MechanicalParams* mparams,
     const simulation::MappingGraph& mappingGraph, Storage& matrix, AffectedSide side)
@@ -331,7 +360,25 @@ auto MatrixProjectionMethod<TMatrix>::computeJacobiansFrom(
         return std::nullopt;
     }
 
-    if (!mappingGraph.hasAnyMappingInput(mstate) || affectedDoFs.dofs.empty())
+    // Remember for which DoFs the Jacobians are computed, in case they are constant. The Jacobian of an
+    // unmapped state is the identity: it is known for all the DoFs.
+    const bool isMapped = mappingGraph.hasAnyMappingInput(mstate);
+    const auto blockSize = mstate->getMatrixBlockSize();
+    std::vector<bool> hasJacobian(mstate->getMatrixSize(), !isMapped);
+    for (const auto dofId : affectedDoFs.dofs)
+    {
+        std::fill_n(hasJacobian.begin() + dofId * blockSize, blockSize, true);
+    }
+    if (side != AffectedSide::Columns)
+    {
+        m_hasJacobian[0] = hasJacobian;
+    }
+    if (side != AffectedSide::Rows)
+    {
+        m_hasJacobian[1] = hasJacobian;
+    }
+
+    if (!isMapped || affectedDoFs.dofs.empty())
     {
         return jacobians;
     }
